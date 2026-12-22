@@ -1,0 +1,680 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace IronDawn
+{
+    public static class Sim
+    {
+        static System.Random R { get { return Game.rng; } }
+        static float Rnd(float a, float b) { return a + (float)R.NextDouble() * (b - a); }
+
+        // ====================== GUNLUK TIK ======================
+        public static void Tick()
+        {
+            Game.date = Game.date.AddDays(1);
+            RecalcFactories();
+            for (int i = 0; i < Game.countries.Count; i++)
+            {
+                var c = Game.countries[i];
+                if (!c.alive) continue;
+                Economy(c);
+                FocusTick(c);
+            }
+            MoveDivisions();
+            Combat();
+            AirOps();
+            Recover();
+            int day = (int)(Game.date - new DateTime(1939, 1, 1)).TotalDays;
+            if (day % 3 == 0) for (int i = 0; i < Game.countries.Count; i++) if (Game.countries[i].alive) CheckCapitulation(Game.countries[i]);
+            Historical.Run();
+            Events.CheckTriggers();
+            for (int i = 0; i < Game.countries.Count; i++)
+            {
+                var c = Game.countries[i];
+                if (c.alive && c.ai && (day + i) % 3 == 0) AI.Think(c);
+            }
+            if (Game.date.Day == 1) Monthly();
+            Game.RaiseDay();
+        }
+
+        static void Monthly()
+        {
+            foreach (var c in Game.countries)
+            {
+                if (!c.alive) continue;
+                c.stability = Mathf.Clamp01(c.stability + (0.65f - c.stability) * 0.04f + c.Mod("stab_gain") * 0.01f);
+                float wsTarget = c.AtWarAny ? 0.45f : 0.25f;
+                c.warSupport = Mathf.Clamp01(c.warSupport + (wsTarget - c.warSupport) * 0.03f + c.Mod("ws_gain") * 0.01f);
+                var keys = new List<string>(c.cooldowns.Keys);
+                foreach (var k in keys) { c.cooldowns[k] -= 30; if (c.cooldowns[k] <= 0) c.cooldowns.Remove(k); }
+            }
+        }
+
+        // ====================== EKONOMI ======================
+        public static void RecalcFactories()
+        {
+            foreach (var c in Game.countries) { c.civ = 0; c.mil = 0; }
+            for (int i = 1; i < Game.provs.Length; i++)
+            {
+                var p = Game.provs[i];
+                if (p.controller != p.owner) continue;
+                var c = Game.C(p.owner);
+                if (c == null) continue;
+                c.civ += p.civ; c.mil += p.mil;
+            }
+            foreach (var c in Game.countries)
+            {
+                int over = c.UsedFactories() - c.mil;
+                for (int k = c.lines.Count - 1; k >= 0 && over > 0; k--)
+                {
+                    int cut = Mathf.Min(over, c.lines[k].factories);
+                    c.lines[k].factories -= cut; over -= cut;
+                }
+            }
+        }
+
+        static void Economy(Country c)
+        {
+            c.pp = Mathf.Min(2000f, c.pp + (2f + c.Mod("pp_gain")) * (0.75f + 0.5f * c.stability) * 0.5f);
+            c.manpower += c.mpGain * (1f + c.Mod("manpower_gain"));
+            float eff = (1f + c.Mod("mil_output")) * (0.85f + 0.3f * c.stability);
+            foreach (var l in c.lines)
+            {
+                if (l.factories <= 0) continue;
+                l.progress += l.factories * eff;
+                float cost = ProductionLine.Cost(l.type);
+                while (l.progress >= cost) { l.progress -= cost; c.pool[(int)l.type]++; Game.NotifyFor(c, U.UnitName(l.type) + " üretimi tamamlandı.", 1); }
+            }
+            if (c.build.Count > 0)
+            {
+                float pts = c.civ * (1f + c.Mod("construction_speed")) * (0.85f + 0.3f * c.stability);
+                float each = pts / c.build.Count;
+                for (int i = c.build.Count - 1; i >= 0; i--)
+                {
+                    var b = c.build[i];
+                    var p = Game.provs[b.prov];
+                    if (p.owner != c.tag || p.controller != c.tag) continue;
+                    b.progress += each;
+                    if (b.progress >= Construction.Cost)
+                    {
+                        if (b.military) p.mil++; else p.civ++;
+                        c.build.RemoveAt(i);
+                        Game.NotifyFor(c, p.name + " bölgesinde " + (b.military ? "askeri" : "sivil") + " fabrika tamamlandı.", 1);
+                    }
+                }
+            }
+        }
+
+        public static bool StartConstruction(Country c, int prov, bool military, out string err)
+        {
+            err = null;
+            var p = Game.provs[prov];
+            if (p.owner != c.tag || p.controller != c.tag) { err = "Bu eyalet size ait değil veya işgal altında."; return false; }
+            int here = 0; foreach (var b in c.build) if (b.prov == prov) here++;
+            if (p.civ + p.mil + here >= 12) { err = "Eyalette fabrika yuvası kalmadı (en fazla 12)."; return false; }
+            if (c.build.Count >= 12) { err = "En fazla 12 inşaat aynı anda yürütülebilir."; return false; }
+            if (c.civ <= 0) { err = "İnşaat için sivil fabrika gerekli."; return false; }
+            c.build.Add(new Construction { prov = prov, military = military });
+            return true;
+        }
+
+        public static void AddLine(Country c, UnitType t)
+        {
+            c.lines.Add(new ProductionLine { type = t, factories = 0 });
+        }
+
+        public static void SetFactories(Country c, ProductionLine l, int delta)
+        {
+            int free = c.mil - c.UsedFactories();
+            if (delta > 0) l.factories += Mathf.Min(delta, free);
+            else l.factories = Mathf.Max(0, l.factories + delta);
+        }
+
+        // ====================== ODAK ======================
+        static void FocusTick(Country c)
+        {
+            if (c.curFocus == null) return;
+            var f = FocusTrees.Get(c.focusTree, c.curFocus);
+            if (f == null) { c.curFocus = null; return; }
+            c.focusProg += 1f + c.Mod("focus_speed");
+            if (c.focusProg >= f.days) CompleteFocus(c, f);
+        }
+
+        public static void CompleteFocus(Country c, Focus f)
+        {
+            c.curFocus = null; c.focusProg = 0;
+            c.doneFocus.Add(f.id);
+            foreach (var e in f.effects) e.apply(c);
+            Game.NotifyFor(c, "Odak tamamlandı: " + f.name, 1);
+        }
+
+        public static string StartFocus(Country c, Focus f)
+        {
+            string why = FocusTrees.WhyLocked(c, f);
+            if (why != null) return why;
+            c.curFocus = f.id; c.focusProg = 0;
+            return null;
+        }
+
+        // ====================== BIRLIKLER ======================
+        public static Division NewDivision(string tag, UnitType t, int prov)
+        {
+            string key = tag + t;
+            int n; Game.unitCounter.TryGetValue(key, out n); n++; Game.unitCounter[key] = n;
+            var d = new Division { id = Game.nextDivId++, owner = tag, type = t, prov = prov };
+            d.org = d.MaxOrg;
+            d.name = n + ". " + (t == UnitType.Infantry ? "Piyade Tümeni" : (t == UnitType.Armor ? "Zırhlı Tümen" : "Hava Filosu"));
+            Game.divisions.Add(d);
+            return d;
+        }
+
+        public static bool Deploy(Country c, UnitType t, int prov, out string err)
+        {
+            err = null;
+            var p = Game.provs[prov];
+            if (p.owner != c.tag || p.controller != c.tag) { err = "Birlikler yalnızca kendi kontrol ettiğiniz eyalete konuşlandırılabilir."; return false; }
+            if (c.pool[(int)t] <= 0) { err = "Hazır " + U.UnitName(t) + " yok."; return false; }
+            if (c.manpower < 10f) { err = "Yetersiz insan gücü (10K gerekli)."; return false; }
+            c.pool[(int)t]--; c.manpower -= 10f;
+            NewDivision(c.tag, t, prov);
+            Game.RaiseDivisions();
+            return true;
+        }
+
+        public static string OrderMove(List<Division> divs, int target)
+        {
+            int ok = 0; string err = null;
+            foreach (var d in divs)
+            {
+                if (d.fighting) { err = "Savaştaki birliklere emir verilemez."; continue; }
+                if (d.prov == target) { d.path.Clear(); d.prog = 0; ok++; continue; }
+                var path = Pathfinder.Find(d.owner, d.prov, target, d.type);
+                if (path == null || path.Count == 0) { err = "Oraya ulaşım yolu yok (erişim izni veya deniz)."; continue; }
+                if (d.path.Count == 0 || d.path[0] != path[0]) d.prog = 0;
+                d.path = path; ok++;
+            }
+            return ok == 0 ? (err ?? "Emir verilemedi.") : null;
+        }
+
+        static bool HasEnemyGround(string tag, int prov)
+        {
+            for (int i = 0; i < Game.divisions.Count; i++)
+            {
+                var o = Game.divisions[i];
+                if (o.prov == prov && o.type != UnitType.Air && Game.AtWar(tag, o.owner)) return true;
+            }
+            return false;
+        }
+
+        static void MoveDivisions()
+        {
+            for (int i = 0; i < Game.divisions.Count; i++)
+            {
+                var d = Game.divisions[i];
+                if (d.cooldown > 0) d.cooldown -= 1;
+                if (d.fighting || d.path.Count == 0) continue;
+                var cur = Game.provs[d.prov]; var nxt = Game.provs[d.path[0]];
+                bool air = d.type == UnitType.Air;
+                if (!Pathfinder.CanEnter(d.owner, nxt, air) || (air && Game.AtWar(d.owner, nxt.controller))) { d.path.Clear(); d.prog = 0; continue; }
+                bool sea = Pathfinder.IsSeaStep(d.prov, d.path[0]);
+                float dist = Mathf.Max(8f, Pathfinder.EdgeCost(cur, nxt, sea));
+                if (air) dist = Mathf.Max(8f, Pathfinder.Dist(cur, nxt));
+                float spd = d.SpeedPx * (1f + Game.C(d.owner).Mod("army_speed")) * (0.5f + 0.5f * d.org / d.MaxOrg);
+                d.prog += spd / dist;
+                if (d.prog >= 1f)
+                {
+                    if (!air && HasEnemyGround(d.owner, nxt.id)) { d.fighting = true; d.fightTarget = nxt.id; d.prog = 0.97f; d.seaMove = sea; }
+                    else Enter(d, nxt);
+                }
+            }
+        }
+
+        static void Enter(Division d, Province nxt)
+        {
+            d.prov = nxt.id; if (d.path.Count > 0 && d.path[0] == nxt.id) d.path.RemoveAt(0);
+            d.prog = 0; d.fighting = false;
+            if (d.type != UnitType.Air)
+            {
+                // dusman havacilarini yok et
+                for (int i = Game.divisions.Count - 1; i >= 0; i--)
+                {
+                    var o = Game.divisions[i];
+                    if (o.prov == nxt.id && o.type == UnitType.Air && Game.AtWar(d.owner, o.owner)) Game.divisions.RemoveAt(i);
+                }
+                if (Game.AtWar(d.owner, nxt.controller)) Capture(nxt, d.owner);
+            }
+        }
+
+        public static void Capture(Province p, string tag)
+        {
+            string newCtrl = Game.Allied(tag, p.owner) ? p.owner : tag;
+            if (p.controller == newCtrl) return;
+            p.controller = newCtrl;
+            Game.RaiseProvince(p.id);
+            var oc = Game.C(p.owner);
+            if (p.vp > 0 && oc != null && newCtrl != p.owner)
+                Game.NotifyFor(Game.Player, p.name + " " + Game.C(newCtrl).adj + " kuvvetlerce ele geçirildi!", oc.tag == Game.playerTag ? 2 : (newCtrl == Game.playerTag ? 1 : 0));
+        }
+
+        // ====================== SAVAS ======================
+        static float TerrainAtk(Terrain t, UnitType u)
+        {
+            float v;
+            switch (t) { case Terrain.Forest: v = 0.9f; break; case Terrain.Hills: v = 0.85f; break; case Terrain.Mountain: v = 0.65f; break; case Terrain.Desert: v = 0.95f; break; case Terrain.Marsh: v = 0.8f; break; case Terrain.Urban: v = 0.8f; break; default: v = 1f; break; }
+            if (u == UnitType.Armor && (t == Terrain.Forest || t == Terrain.Mountain || t == Terrain.Marsh || t == Terrain.Urban)) v *= 0.7f;
+            return v;
+        }
+
+        static float TerrainDef(Terrain t)
+        {
+            switch (t) { case Terrain.Forest: return 1.15f; case Terrain.Hills: return 1.25f; case Terrain.Mountain: return 1.5f; case Terrain.Desert: return 0.95f; case Terrain.Marsh: return 1.1f; case Terrain.Urban: return 1.3f; default: return 1f; }
+        }
+
+        static float AirBonus(List<string> owners, int target, List<int> extraProvs)
+        {
+            int n = 0;
+            var p = Game.provs[target];
+            for (int i = 0; i < Game.divisions.Count; i++)
+            {
+                var d = Game.divisions[i];
+                if (d.type != UnitType.Air || d.strength < 20f || owners.IndexOf(d.owner) < 0) continue;
+                bool near = d.prov == target || Array.IndexOf(p.nb, d.prov) >= 0 || (extraProvs != null && extraProvs.Contains(d.prov));
+                if (near) n++;
+            }
+            return 1f + Mathf.Min(0.4f, 0.08f * n);
+        }
+
+        static void Combat()
+        {
+            Dictionary<int, List<Division>> groups = null;
+            for (int i = 0; i < Game.divisions.Count; i++)
+            {
+                var d = Game.divisions[i];
+                if (!d.fighting) continue;
+                if (groups == null) groups = new Dictionary<int, List<Division>>();
+                List<Division> l; if (!groups.TryGetValue(d.fightTarget, out l)) { l = new List<Division>(); groups[d.fightTarget] = l; }
+                l.Add(d);
+            }
+            if (groups == null) return;
+            bool changed = false;
+            foreach (var kv in groups) { ResolveBattle(kv.Key, kv.Value); changed = true; }
+            for (int i = Game.divisions.Count - 1; i >= 0; i--)
+                if (Game.divisions[i].strength <= 0f) { Game.divisions.RemoveAt(i); changed = true; }
+            if (changed) Game.RaiseDivisions();
+        }
+
+        static void ResolveBattle(int t, List<Division> att)
+        {
+            var prov = Game.provs[t];
+            var attOwners = new List<string>();
+            foreach (var a in att) if (attOwners.IndexOf(a.owner) < 0) attOwners.Add(a.owner);
+            var defs = new List<Division>();
+            for (int i = 0; i < Game.divisions.Count; i++)
+            {
+                var d = Game.divisions[i];
+                if (d.prov != t || d.type == UnitType.Air || d.strength <= 0) continue;
+                foreach (var ao in attOwners) if (Game.AtWar(ao, d.owner)) { defs.Add(d); break; }
+            }
+            if (defs.Count == 0)
+            {
+                foreach (var a in att) { var pr = Game.provs[t]; if (a.path.Count > 0 && a.path[0] == t) Enter(a, pr); else { a.fighting = false; } }
+                return;
+            }
+            var used = att.Count > 10 ? att.GetRange(0, 10) : att;
+            var defUsed = defs.Count > 10 ? defs.GetRange(0, 10) : defs;
+            var defOwners = new List<string>(); foreach (var d in defs) if (defOwners.IndexOf(d.owner) < 0) defOwners.Add(d.owner);
+            var attProvs = new List<int>(); foreach (var a in used) attProvs.Add(a.prov);
+
+            float pa = 0f, pd = 0f;
+            foreach (var a in used)
+            {
+                var c = Game.C(a.owner);
+                pa += a.Atk * (0.5f + 0.5f * a.org / a.MaxOrg) * (a.strength / 100f) * (1f + c.Mod("army_attack")) * TerrainAtk(prov.terrain, a.type) * (a.seaMove ? 0.6f : 1f);
+            }
+            foreach (var d in defUsed)
+            {
+                var c = Game.C(d.owner);
+                pd += d.Def * (0.5f + 0.5f * d.org / d.MaxOrg) * (d.strength / 100f) * (1f + c.Mod("army_defense")) * TerrainDef(prov.terrain);
+            }
+            pa *= AirBonus(attOwners, t, attProvs);
+            pd *= AirBonus(defOwners, t, null);
+            if (prov.id == Game.C(prov.owner)?.capital) pd *= 1.1f;
+            float X = pa / (pa + pd + 0.001f);
+            float ratioA = Mathf.Min(2f, (float)used.Count / defUsed.Count);
+            float ratioD = Mathf.Min(2f, (float)defUsed.Count / used.Count);
+
+            foreach (var d in defUsed)
+            {
+                float k = Rnd(0.75f, 1.25f) * ratioA * 2f * X;
+                d.strength -= 4.2f * k * (d.type == UnitType.Armor ? 0.9f : 1f);
+                d.org -= 7.5f * k * (1f - 0.3f * Game.C(d.owner).Mod("army_org"));
+            }
+            foreach (var a in used)
+            {
+                float k = Rnd(0.75f, 1.25f) * ratioD * 2f * (1f - X);
+                a.strength -= 4.2f * k;
+                a.org -= 7.5f * k * (1f - 0.3f * Game.C(a.owner).Mod("army_org"));
+            }
+            Game.RaiseBattle(t);
+
+            foreach (var d in defUsed)
+                if (d.strength > 0 && d.org <= 5f) Retreat(d, used[0].prov);
+            foreach (var a in used)
+            {
+                if (a.strength <= 0) continue;
+                if (a.org <= 5f) { a.fighting = false; a.path.Clear(); a.prog = 0; a.cooldown = 3; a.org = 8f; }
+            }
+            // savunan kalmadiysa hemen ilerle
+            bool anyDef = false;
+            foreach (var d in defs) if (d.strength > 0 && d.prov == t) { anyDef = true; break; }
+            if (!anyDef)
+                foreach (var a in att)
+                    if (a.fighting && a.strength > 0) { if (a.path.Count > 0 && a.path[0] == t) Enter(a, prov); else a.fighting = false; }
+        }
+
+        static void Retreat(Division d, int fromEnemyProv)
+        {
+            var cur = Game.provs[d.prov];
+            int best = -1; float bestD = -1f;
+            foreach (int n in cur.nb)
+            {
+                var q = Game.provs[n];
+                if (!Pathfinder.CanEnter(d.owner, q, false)) continue;
+                if (Game.AtWar(d.owner, q.controller)) continue;
+                if (HasEnemyGround(d.owner, n)) continue;
+                float dd = Pathfinder.Dist(q, Game.provs[fromEnemyProv]);
+                if (dd > bestD) { bestD = dd; best = n; }
+            }
+            if (best < 0) { d.strength -= 30f; d.org = 8f; return; }
+            d.prov = best; d.path.Clear(); d.prog = 0; d.fighting = false; d.org = 10f; d.cooldown = 3; d.strength -= 2f;
+        }
+
+        static void AirOps()
+        {
+            for (int i = 0; i < Game.divisions.Count; i++)
+            {
+                var d = Game.divisions[i];
+                if (d.type != UnitType.Air || d.path.Count > 0 || d.strength < 15f || d.org < 12f) continue;
+                var home = Game.provs[d.prov];
+                int bestP = -1, bestN = 0;
+                CountEnemies(d, home.id, ref bestP, ref bestN);
+                foreach (int n in home.nb) CountEnemies(d, n, ref bestP, ref bestN);
+                if (bestP < 0) continue;
+                int hit = 0;
+                for (int k = 0; k < Game.divisions.Count && hit < 3; k++)
+                {
+                    var e = Game.divisions[k];
+                    if (e.prov != bestP || !Game.AtWar(d.owner, e.owner)) continue;
+                    if (e.type == UnitType.Air) { e.strength -= 1.5f; d.strength -= 1.2f; }
+                    else { e.strength -= d.Atk * d.strength / 100f * 0.05f * Rnd(0.5f, 1.5f); e.org -= 1.6f; }
+                    hit++;
+                }
+                d.org -= 1.6f;
+            }
+        }
+
+        static void CountEnemies(Division d, int prov, ref int bestP, ref int bestN)
+        {
+            int n = 0;
+            for (int k = 0; k < Game.divisions.Count; k++)
+            {
+                var e = Game.divisions[k];
+                if (e.prov == prov && Game.AtWar(d.owner, e.owner)) n++;
+            }
+            if (n > bestN) { bestN = n; bestP = prov; }
+        }
+
+        static void Recover()
+        {
+            for (int i = 0; i < Game.divisions.Count; i++)
+            {
+                var d = Game.divisions[i];
+                if (d.fighting) continue;
+                if (d.org < d.MaxOrg) d.org = Mathf.Min(d.MaxOrg, d.org + 1.3f);
+                var p = Game.provs[d.prov];
+                if (d.strength < 100f && p.controller == d.owner && d.path.Count == 0 && !(d.type == UnitType.Air && d.org < 12f))
+                    d.strength = Mathf.Min(100f, d.strength + 0.3f);
+            }
+        }
+
+        // ====================== DIPLOMASI ======================
+        public static string CanDeclare(Country a, Country d)
+        {
+            if (a == d || !a.alive || !d.alive) return "Geçersiz hedef.";
+            if (a.atWar.Contains(d.tag)) return "Zaten savaştasınız.";
+            if (Game.Allied(a.tag, d.tag)) return "Aynı ittifaktasınız.";
+            if (a.ideology == Ideology.Democracy && !a.Has("total_war") && a.warSupport < 0.25f && !d.atWar.Contains(a.tag))
+                return "Savaş desteği yetersiz (en az %25 gerekli).";
+            return null;
+        }
+
+        public static string DeclareWar(Country a, Country d)
+        {
+            string why = CanDeclare(a, d);
+            if (why != null) return why;
+            JoinWar(a, d);
+            if (a.faction != null)
+                foreach (var m in new List<string>(Game.factions[a.faction].members))
+                {
+                    var mc = Game.C(m);
+                    if (mc == null || !mc.alive || mc == a || mc == d || Game.Allied(m, d.tag) || mc.atWar.Contains(d.tag)) continue;
+                    JoinWar(mc, d);
+                }
+            if (d.faction != null)
+                foreach (var m in new List<string>(Game.factions[d.faction].members))
+                {
+                    var mc = Game.C(m);
+                    if (mc == null || !mc.alive || mc == d || mc == a || Game.Allied(m, a.tag) || mc.atWar.Contains(a.tag)) continue;
+                    JoinWar(mc, a);
+                }
+            foreach (var g in Game.countries)
+            {
+                if (!g.alive || g == a || g == d || !g.guarantees.Contains(d.tag)) continue;
+                if (Game.Allied(g.tag, a.tag) || g.atWar.Contains(a.tag)) continue;
+                JoinWar(g, a);
+            }
+            a.warSupport = Mathf.Clamp01(a.warSupport + (a.ideology == Ideology.Democracy ? -0.04f : 0.03f));
+            d.warSupport = Mathf.Clamp01(d.warSupport + 0.25f);
+            Game.Notify(a.name + ", " + d.name + " devletine savaş ilan etti!", (d.tag == Game.playerTag) ? 2 : (a.tag == Game.playerTag ? 1 : 0));
+            return null;
+        }
+
+        static void JoinWar(Country a, Country b)
+        {
+            a.atWar.Add(b.tag); b.atWar.Add(a.tag);
+        }
+
+        public static void MakePeace(Country a, Country b)
+        {
+            a.atWar.Remove(b.tag); b.atWar.Remove(a.tag);
+            foreach (var p in Game.provs)
+            {
+                if (p == null) continue;
+                if (p.controller == a.tag && p.owner == b.tag) { p.controller = b.tag; Game.RaiseProvince(p.id); }
+                else if (p.controller == b.tag && p.owner == a.tag) { p.controller = a.tag; Game.RaiseProvince(p.id); }
+            }
+            ExpelTrespassers();
+            Game.Notify(a.name + " ve " + b.name + " arasında barış yapıldı.", 0);
+        }
+
+        public static void ExpelTrespassers()
+        {
+            for (int i = 0; i < Game.divisions.Count; i++)
+            {
+                var d = Game.divisions[i];
+                var p = Game.provs[d.prov];
+                if (Pathfinder.CanEnter(d.owner, p, false)) continue;
+                var path = Pathfinder.Nearest(d.owner, d.prov, q => q.owner == d.owner || Game.Allied(d.owner, q.owner), 99999f, UnitType.Air);
+                if (path != null && path.Count > 0) d.prov = path[path.Count - 1];
+                d.path.Clear(); d.prog = 0; d.fighting = false;
+            }
+            for (int i = 0; i < Game.divisions.Count; i++) if (Game.divisions[i].fighting && !HasEnemyGround(Game.divisions[i].owner, Game.divisions[i].fightTarget)) Game.divisions[i].fighting = false;
+        }
+
+        public static float WarScore(Country a, Country b)
+        {
+            float s = 0f;
+            for (int i = 1; i < Game.provs.Length; i++)
+            {
+                var p = Game.provs[i];
+                float v = Mathf.Max(1f, p.vp);
+                if (p.owner == b.tag && p.controller != b.tag && Game.Allied(a.tag, p.controller)) s += v;
+                if (p.owner == a.tag && p.controller != a.tag && Game.Allied(b.tag, p.controller)) s -= v;
+            }
+            return s;
+        }
+
+        public static bool ProposePeace(Country from, Country to, out string msg)
+        {
+            float myScore = WarScore(to, from);   // karsi tarafin avantaji
+            if (myScore > 3f || to.warSupport > 0.7f && myScore > -3f)
+            { msg = to.name + " barışı reddetti: kendini galip görüyor."; return false; }
+            MakePeace(from, to);
+            msg = "Barış yapıldı."; return true;
+        }
+
+        public static bool ProposeAlliance(Country from, Country to, out string msg)
+        {
+            if (to.faction != null && to.faction != from.faction) { msg = to.name + " başka bir ittifakta."; return false; }
+            if (to.faction != null && to.faction == from.faction) { msg = "Zaten müttefiksiniz."; return false; }
+            if (Game.AtWar(from.tag, to.tag)) { msg = "Savaş halindesiniz."; return false; }
+            int score = 0;
+            if (from.ideology == to.ideology) score += 1; else score -= 1;
+            var dFrom = CountryDefs.Get(from.tag); var dTo = CountryDefs.Get(to.tag);
+            foreach (var r in dTo.rivals) { if (r == from.tag) score -= 3; if (Array.IndexOf(dFrom.rivals, r) >= 0 || from.atWar.Contains(r)) score += 2; }
+            foreach (var e in to.atWar) if (from.atWar.Contains(e)) score += 2;
+            if (from.major) score += 1;
+            if (from.faction != null && Game.factions[from.faction].members.Count > 0)
+                foreach (var m in Game.factions[from.faction].members) foreach (var r in dTo.rivals) if (r == m) score -= 3;
+            if (score < 2) { msg = to.name + " teklifi reddetti."; return false; }
+            JoinFaction(to, from);
+            msg = to.name + " ittifaka katıldı."; return true;
+        }
+
+        public static void JoinFaction(Country c, Country leader)
+        {
+            if (leader.faction == null)
+            {
+                string id = "f_" + leader.tag;
+                var f = new Faction { id = id, name = leader.adj + " Bloğu", leader = leader.tag };
+                f.members.Add(leader.tag); leader.faction = id; Game.factions[id] = f;
+            }
+            var fac = Game.factions[leader.faction];
+            if (!fac.members.Contains(c.tag)) fac.members.Add(c.tag);
+            c.faction = fac.id;
+            // faksiyonun savaslarina katil
+            foreach (var m in fac.members)
+            {
+                var mc = Game.C(m); if (mc == null || mc == c) continue;
+                foreach (var e in new List<string>(mc.atWar))
+                {
+                    var ec = Game.C(e);
+                    if (ec != null && ec.alive && !Game.Allied(c.tag, e) && !c.atWar.Contains(e)) JoinWar(c, ec);
+                }
+            }
+            Game.Notify(c.name + ", " + fac.name + " ittifakına katıldı.", 0);
+        }
+
+        public static void LeaveFaction(Country c)
+        {
+            if (c.faction == null) return;
+            Faction f; if (Game.factions.TryGetValue(c.faction, out f)) { f.members.Remove(c.tag); if (f.members.Count == 0) Game.factions.Remove(f.id); else if (f.leader == c.tag) f.leader = f.members[0]; }
+            c.faction = null;
+        }
+
+        // ====================== TOPRAK / KAPITULASYON ======================
+        public static void TransferProvince(Province p, string newOwner)
+        {
+            p.owner = newOwner; p.controller = newOwner;
+            Game.RaiseProvince(p.id);
+        }
+
+        public static void TransferByName(string fromTag, string key, Country to)
+        {
+            foreach (var p in Game.provs)
+            {
+                if (p == null || p.owner != fromTag) continue;
+                if (p.name.ToLowerInvariant().Contains(key.ToLowerInvariant())) { TransferProvince(p, to.tag); }
+            }
+            Fixups();
+        }
+
+        static void Fixups()
+        {
+            foreach (var c in Game.countries)
+            {
+                if (!c.alive) continue;
+                if (Game.provs[c.capital].owner != c.tag)
+                {
+                    Province best = null;
+                    foreach (var p in Game.OwnedBy(c.tag)) if (best == null || p.vp > best.vp) best = p;
+                    if (best != null) c.capital = best.id; else Kill(c, false);
+                }
+            }
+            ExpelTrespassers();
+        }
+
+        public static void Annex(Country a, Country t)
+        {
+            if (!t.alive || a == t) return;
+            foreach (var p in Game.OwnedBy(t.tag)) TransferProvince(p, a.tag);
+            Kill(t, false);
+            Fixups();
+            Game.Notify(a.name + ", " + t.name + " devletini ilhak etti.", a.tag == Game.playerTag ? 1 : 0);
+        }
+
+        public static void Kill(Country c, bool capitulated)
+        {
+            if (!c.alive) return;
+            c.alive = false;
+            for (int i = Game.divisions.Count - 1; i >= 0; i--) if (Game.divisions[i].owner == c.tag) Game.divisions.RemoveAt(i);
+            LeaveFaction(c);
+            foreach (var o in Game.countries) { o.atWar.Remove(c.tag); o.guarantees.Remove(c.tag); }
+            c.atWar.Clear(); c.lines.Clear(); c.build.Clear();
+            Game.RaiseDivisions();
+            if (c.tag == Game.playerTag) Game.gameOver = true;
+            Game.RaiseDied(c);
+        }
+
+        static void CheckCapitulation(Country c)
+        {
+            if (c.atWar.Count == 0) return;
+            float total = 0f, lost = 0f;
+            for (int i = 1; i < Game.provs.Length; i++)
+            {
+                var p = Game.provs[i];
+                if (p.owner != c.tag) continue;
+                float v = Mathf.Max(1f, p.vp); total += v;
+                if (p.controller != c.tag && Game.AtWar(c.tag, p.controller)) lost += v;
+            }
+            if (total <= 0f) { Kill(c, false); return; }
+            var cap = Game.provs[c.capital];
+            bool capLost = cap.controller != c.tag && Game.AtWar(c.tag, cap.controller);
+            float frac = lost / total;
+            if ((capLost && frac >= 0.4f) || frac >= 0.8f) Capitulate(c);
+        }
+
+        public static void Capitulate(Country c)
+        {
+            string victor = null; float best = -1f;
+            var score = new Dictionary<string, float>();
+            for (int i = 1; i < Game.provs.Length; i++)
+            {
+                var p = Game.provs[i];
+                if (p.owner != c.tag || p.controller == c.tag || !Game.AtWar(c.tag, p.controller)) continue;
+                float v; score.TryGetValue(p.controller, out v); score[p.controller] = v + Mathf.Max(1, p.vp);
+            }
+            foreach (var kv in score) if (kv.Value > best) { best = kv.Value; victor = kv.Key; }
+            if (victor == null) foreach (var e in c.atWar) { victor = e; break; }
+            foreach (var p in Game.OwnedBy(c.tag))
+            {
+                string to = (p.controller != c.tag && Game.AtWar(c.tag, p.controller)) ? p.controller : victor;
+                if (to != null) TransferProvince(p, to);
+            }
+            Game.Notify(c.name + " teslim oldu!", c.tag == Game.playerTag ? 2 : 1);
+            Kill(c, true);
+            Fixups();
+        }
+    }
+}
