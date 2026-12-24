@@ -2,11 +2,10 @@
 
 Unity 6 ile yazılmış, mobil için 2. Dünya Savaşı stratejisi. 3D harita, 3D birlikler, odak ağaçları (Almanya ve Türkiye tam).
 
-## APK alma (GitHub Actions)
-1. Bu klasörü GitHub'a push et.
-2. Repo > Settings > Secrets > Actions: `UNITY_LICENSE`, `UNITY_EMAIL`, `UNITY_PASSWORD` ekle
-   (GameCI lisans rehberi: https://game.ci/docs/github/activation).
-3. Actions > "Build Android APK" > Run workflow. Bitince Artifacts'tan `IronDawn-APK` indir.
+## APK alma (telefondan, bilgisayar gerekmez)
+1. id.unity.com'dan ücretsiz Unity hesabı aç (e-posta + şifre ile, 2 adımlı doğrulama kapalı, şifrede özel karakter olmasın).
+2. Repo > Settings > Secrets and variables > Actions: `UNITY_EMAIL` ve `UNITY_PASSWORD` ekle.
+3. Actions > "Build Android APK" > Run workflow. Bitince `IronDawn-APK` dosyasını indir.
 
 ## Yerelde
 Unity Hub ile 6000.0.x sürümünde aç, menüden **Iron Dawn > Build Android APK**.
