@@ -13,6 +13,10 @@ namespace IronDawn
         public const float HeightScale = 1.7f;
         public const float LandBase = 0.12f;
 
+        static bool[] sea;
+        public static bool IsSea(int id) { return sea != null && id > 0 && id < sea.Length && sea[id]; }
+        public static bool IsLand(int id) { return id > 0 && !IsSea(id); }
+
         public static bool Loaded { get { return ids != null; } }
 
         public static void Load()
@@ -21,6 +25,8 @@ namespace IronDawn
             TextAsset ta = Resources.Load<TextAsset>("Data/map");
             TextAsset js = Resources.Load<TextAsset>("Data/provinces");
             meta = JsonUtility.FromJson<MapMeta>(js.text);
+            sea = new bool[1024];
+            foreach (var p in meta.provinces) if (p.id > 0 && p.id < 1024 && p.terrain == (int)Terrain.Sea) sea[p.id] = true;
             using (var ms = new MemoryStream(ta.bytes))
             using (var br = new BinaryReader(ms))
             {
@@ -73,7 +79,7 @@ namespace IronDawn
         public static float SurfaceY(Vector3 w)
         {
             float x, y; WorldToPixel(w, out x, out y);
-            if (ProvinceAtPixel((int)x, (int)y) == 0) return 0f;
+            if (!IsLand(ProvinceAtPixel((int)x, (int)y))) return 0f;
             return LandBase + HeightAtPixel(x, y) * HeightScale;
         }
     }

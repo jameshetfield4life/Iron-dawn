@@ -48,6 +48,7 @@ Shader "IronDawn/Map"
                 return floor(t.r * 255.0 + 0.5) + floor(t.g * 255.0 + 0.5) * 256.0;
             }
             float4 palAt(float id, float row) { return tex2Dlod(_Pal, float4((id + 0.5) / 1024.0, (row + 0.5) / 4.0, 0, 0)); }
+            float landAt(float nid) { return (nid > 0.5 && palAt(nid, 3).r < 0.5) ? 1.0 : 0.0; }
             float hash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
             float vnoise(float2 p)
             {
@@ -65,19 +66,29 @@ Shader "IronDawn/Map"
                 float ndl = saturate(dot(n, sun));
                 float light = 0.62 + 0.55 * ndl;
 
-                if (id < 0.5)
+                if (landAt(id) < 0.5)
                 {
                     // deniz
                     float shore = 0.0;
                     float2 offs[8] = { float2(1,0), float2(-1,0), float2(0,1), float2(0,-1), float2(1,1), float2(-1,1), float2(1,-1), float2(-1,-1) };
                     for (int k = 0; k < 8; k++)
                     {
-                        if (idAt(uv + offs[k] * t * 3.0) > 0.5) shore += 0.125;
-                        if (idAt(uv + offs[k] * t * 7.0) > 0.5) shore += 0.05;
+                        if (landAt(idAt(uv + offs[k] * t * 3.0)) > 0.5) shore += 0.125;
+                        if (landAt(idAt(uv + offs[k] * t * 7.0)) > 0.5) shore += 0.05;
                     }
                     float w = vnoise(i.wp.xz * 0.9 + _Time.y * 0.25) * 0.5 + vnoise(i.wp.xz * 2.3 - _Time.y * 0.18) * 0.5;
                     float3 c = lerp(_WaterCol.rgb, _ShoreCol.rgb, saturate(shore));
                     c *= 0.9 + 0.18 * w;
+                    if (id > 0.5)
+                    {
+                        // deniz bolgesi: soluk sinir ve secim
+                        float ze = 0.0;
+                        float2 z4[4] = { float2(1,0), float2(-1,0), float2(0,1), float2(0,-1) };
+                        for (int k = 0; k < 4; k++) { float nid = idAt(uv + z4[k] * t * _BorderW); if (nid != id && nid > 0.5 && landAt(nid) < 0.5) ze = 1.0; }
+                        c = lerp(c, float3(0.55, 0.72, 0.85), ze * 0.22);
+                        if (abs(id - _Sel) < 0.5) c = lerp(c, float3(1,1,1), 0.18);
+                        if (abs(id - _Hover) < 0.5) c = lerp(c, float3(1,1,1), 0.08);
+                    }
                     return fixed4(c, 1);
                 }
 
@@ -106,11 +117,11 @@ Shader "IronDawn/Map"
                     if (nid != id)
                     {
                         edge = 1.0;
-                        if (nid > 0.5 && abs(palAt(nid, 1).r - oc) > 0.001) country = 1.0;
-                        if (nid < 0.5) country = max(country, 0.6);
+                        if (landAt(nid) > 0.5) { if (abs(palAt(nid, 1).r - oc) > 0.001) country = 1.0; }
+                        else country = max(country, 0.6);
                     }
                     float nid2 = idAt(uv + o4[k] * t * bw * 2.2);
-                    if (nid2 != id && nid2 > 0.5 && abs(palAt(nid2, 1).r - oc) > 0.001) country = max(country, 0.8);
+                    if (nid2 != id && landAt(nid2) > 0.5 && abs(palAt(nid2, 1).r - oc) > 0.001) country = max(country, 0.8);
                 }
                 col *= light;
                 col = lerp(col, col * 0.55, edge * 0.55);

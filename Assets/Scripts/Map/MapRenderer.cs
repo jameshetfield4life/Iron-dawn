@@ -51,17 +51,21 @@ namespace IronDawn
         public void RebuildCities()
         {
             if (cityGo != null) Destroy(cityGo);
-            ModelFactory.Reset();
             cityGo = new GameObject("Cities");
             cityGo.transform.SetParent(transform, false);
             var m = new Material(Shader.Find("IronDawn/Unit")); m.SetColor("_Tint", Color.white);
-            cityGo.AddComponent<MeshFilter>().sharedMesh = ModelFactory.CityBlocks();
-            var r = cityGo.AddComponent<MeshRenderer>(); r.sharedMaterial = m; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            foreach (var mesh in ModelFactory.Cities())
+            {
+                var go = new GameObject("chunk"); go.transform.SetParent(cityGo.transform, false);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = m;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
+            }
         }
 
         Mesh BuildMesh(int W, int H)
         {
-            const int step = 5;
+            const int step = 6;
             int nx = W / step + 1, nz = H / step + 1;
             var verts = new Vector3[nx * nz]; var uvs = new Vector2[nx * nz];
             for (int iz = 0; iz < nz; iz++)
@@ -70,14 +74,14 @@ namespace IronDawn
                     float pxx = ix * step, pyy = H - iz * step;
                     float h = 0f;
                     int id = MapData.ProvinceAtPixel((int)pxx, (int)Mathf.Min(pyy, H - 1));
-                    if (id > 0)
+                    if (MapData.IsLand(id))
                     {
                         h = MapData.LandBase + MapData.HeightAtPixel(pxx, pyy) * MapData.HeightScale;
                         int seaN = 0;
                         for (int k = 0; k < 4; k++)
                         {
                             int sx = (int)pxx + (k == 0 ? step : (k == 1 ? -step : 0)), sy = (int)Mathf.Min(pyy, H - 1) + (k == 2 ? step : (k == 3 ? -step : 0));
-                            if (MapData.ProvinceAtPixel(sx, sy) == 0) seaN++;
+                            if (!MapData.IsLand(MapData.ProvinceAtPixel(sx, sy))) seaN++;
                         }
                         if (seaN > 0) h *= 0.55f;
                     }
@@ -134,6 +138,7 @@ namespace IronDawn
         void SetPal(Province p)
         {
             int id = p.id; if (id >= 1024) return;
+            if (p.IsSea) { pal[id] = new Color32(0, 0, 0, 255); pal[3072 + id] = new Color32(255, 0, 0, 255); return; }
             var owner = Game.C(p.owner);
             Color fill;
             switch (mode)
@@ -158,6 +163,7 @@ namespace IronDawn
 
         void LateUpdate()
         {
+            if (cityGo != null && MapCamera.I != null) cityGo.SetActive(MapCamera.I.dist < 95f);
             if (dirty) RefreshAll();
         }
 

@@ -47,14 +47,15 @@ namespace IronDawn
         {
             var dim = UIKit.Panel(parent, Theme.Dim, false, "Modal"); UIKit.Stretch(dim.rectTransform);
             rootGo = dim.gameObject;
-            var p = UIKit.Panel(dim.transform, Theme.Panel, true, "Frame");
-            if (full) { UIKit.Stretch(p.rectTransform, 20, 20, 20, 20); }
+            var safe = UIKit.R(dim.transform, "Safe"); UIKit.ApplySafeArea(safe);
+            var p = UIKit.Panel(safe, Theme.Panel, true, "Frame");
+            if (full) { UIKit.Stretch(p.rectTransform, 12, 12, 12, 12); }
             else UIKit.Place(p.rectTransform, 0.5f, 0.5f, 0.5f, 0.5f, 0, 0, w, h);
             var top = UIKit.Panel(p.transform, Theme.Accent, false, "Top"); UIKit.Place(top.rectTransform, 0, 1, 0, 1, 0, 0, 0, 6); top.rectTransform.anchorMax = new Vector2(1, 1); top.rectTransform.sizeDelta = new Vector2(0, 6);
-            var t = UIKit.Label(p.transform, title, 40, Theme.Accent, TextAnchor.MiddleLeft, FontStyle.Bold); UIKit.Place(t.rectTransform, 0, 1, 0, 1, 28, -14, 1200, 60);
+            var t = UIKit.Label(p.transform, title, 40, Theme.Accent, TextAnchor.MiddleLeft, FontStyle.Bold); UIKit.Place(t.rectTransform, 0, 1, 0, 1, 28, -14, 1200, 60); t.name = "Title";
             if (onClose != null)
             {
-                var c = UIKit.Btn(p.transform, "Kapat", Theme.BtnDanger, onClose, 28); UIKit.Place((RectTransform)c.transform, 1, 1, 1, 1, -18, -14, 170, 58);
+                var c = UIKit.IconBtn(p.transform, "close", null, Theme.BtnDanger, onClose, 34); UIKit.Place((RectTransform)c.transform, 1, 1, 1, 1, -12, -12, 96, 68);
             }
             var body = UIKit.R(p.transform, "Body"); UIKit.Stretch(body, 20, 20, 20, 90);
             return body;
@@ -64,18 +65,34 @@ namespace IronDawn
     // ===================== ANA MENU =====================
     public class MainMenuScreen : ScreenBase
     {
+        Button bCont, bSfx, bMus;
         public MainMenuScreen(Transform parent)
         {
-            var dim = UIKit.Panel(parent, new Color(0.02f, 0.03f, 0.05f, 0.55f), false, "MainMenu"); UIKit.Stretch(dim.rectTransform); root = dim.gameObject;
-            var band = UIKit.Panel(dim.transform, new Color(0.05f, 0.06f, 0.08f, 0.88f), false, "Band"); UIKit.Place(band.rectTransform, 0, 0.5f, 0, 0.5f, 0, 0, 0, 1080); band.rectTransform.anchorMax = new Vector2(0.46f, 0.5f); band.rectTransform.sizeDelta = new Vector2(0, 1100);
-            var edge = UIKit.Panel(band.transform, Theme.Accent, false, "Edge"); UIKit.Place(edge.rectTransform, 1, 0.5f, 1, 0.5f, 0, 0, 5, 1100);
-            var t1 = UIKit.Label(band.transform, "IRON DAWN", 120, Theme.Accent, TextAnchor.MiddleLeft, FontStyle.Bold); UIKit.Place(t1.rectTransform, 0, 1, 0, 1, 80, -140, 900, 150); t1.horizontalOverflow = HorizontalWrapMode.Overflow;
-            var t2 = UIKit.Label(band.transform, "1939  ·  DEMİR ŞAFAK", 40, Theme.Text, TextAnchor.MiddleLeft); UIKit.Place(t2.rectTransform, 0, 1, 0, 1, 84, -280, 900, 60); t2.horizontalOverflow = HorizontalWrapMode.Overflow;
-            var t3 = UIKit.Label(band.transform, "İkinci Dünya Savaşı strateji oyunu", 26, Theme.TextDim, TextAnchor.MiddleLeft); UIKit.Place(t3.rectTransform, 0, 1, 0, 1, 86, -335, 900, 40);
-            var b1 = UIKit.Btn(band.transform, "Yeni Oyun", Theme.BtnAccent, () => { Hide(); UIManager.I.select.Show(); }, 40); UIKit.Place((RectTransform)b1.transform, 0, 0.5f, 0, 0.5f, 84, 10, 560, 100);
-            var b2 = UIKit.Btn(band.transform, "Devam Et", Theme.Btn, () => { if (SaveSystem.HasSave()) { Hide(); GameManager.I.LoadAndStart(); } }, 40); UIKit.Place((RectTransform)b2.transform, 0, 0.5f, 0, 0.5f, 84, -120, 560, 100);
-            var b3 = UIKit.Btn(band.transform, "Çıkış", Theme.Btn, () => Application.Quit(), 40); UIKit.Place((RectTransform)b3.transform, 0, 0.5f, 0, 0.5f, 84, -250, 560, 100);
-            var v = UIKit.Label(band.transform, "v0.1  ·  Almanya ve Türkiye tam odak ağaçlarıyla", 22, Theme.TextDim, TextAnchor.LowerLeft); UIKit.Place(v.rectTransform, 0, 0, 0, 0, 84, 40, 800, 40);
+            var dim = UIKit.Panel(parent, new Color(0.02f, 0.03f, 0.05f, 0.5f), false, "MainMenu"); UIKit.Stretch(dim.rectTransform); root = dim.gameObject;
+            var safe = UIKit.R(dim.transform, "Safe"); UIKit.ApplySafeArea(safe);
+            var col = UIKit.Panel(safe, new Color(0.05f, 0.06f, 0.08f, 0.9f), true, "Column"); UIKit.Place(col.rectTransform, 0.5f, 0.5f, 0.5f, 0.5f, 0, 0, 760, 830);
+            var top = UIKit.Panel(col.transform, Theme.Accent, false, "Edge"); UIKit.Place(top.rectTransform, 0.5f, 1, 0.5f, 1, 0, 0, 740, 5);
+            var t1 = UIKit.Label(col.transform, "IRON DAWN", 96, Theme.Accent, TextAnchor.MiddleCenter, FontStyle.Bold); UIKit.Place(t1.rectTransform, 0.5f, 1, 0.5f, 1, 0, -26, 740, 112); t1.horizontalOverflow = HorizontalWrapMode.Overflow; UIKit.Outlined(t1);
+            var t2 = UIKit.Label(col.transform, "DEMİR ŞAFAK  ·  1939", 32, Theme.Text, TextAnchor.MiddleCenter); UIKit.Place(t2.rectTransform, 0.5f, 1, 0.5f, 1, 0, -138, 740, 44);
+            string[] tags = { "GER", "TUR", "ENG", "FRA", "SOV", "USA", "JAP", "ITA" };
+            for (int i = 0; i < tags.Length; i++)
+            {
+                var f = UIKit.Flag(col.transform, tags[i], 76, 52);
+                UIKit.PlaceFlag(f, 0.5f, 1, 0.5f, 1, (i - 3.5f) * 86f, -198, 76, 52);
+            }
+            var b1 = UIKit.Btn(col.transform, "YENİ OYUN", Theme.BtnAccent, () => { Hide(); UIManager.I.select.Show(); }, 42); UIKit.Place((RectTransform)b1.transform, 0.5f, 1, 0.5f, 1, 0, -278, 620, 124);
+            bCont = UIKit.Btn(col.transform, "DEVAM ET", Theme.Btn, () => { if (SaveSystem.HasSave()) { Hide(); GameManager.I.LoadAndStart(); } }, 40); UIKit.Place((RectTransform)bCont.transform, 0.5f, 1, 0.5f, 1, 0, -418, 620, 124);
+            bSfx = UIKit.IconBtn(col.transform, "sound", "Ses: Açık", Theme.Btn, () => { Sfx.ToggleSound(); Refresh(); }, 46); UIKit.Place((RectTransform)bSfx.transform, 0.5f, 1, 0.5f, 1, -158, -558, 304, 112);
+            bMus = UIKit.IconBtn(col.transform, "music", "Müzik: Açık", Theme.Btn, () => { Sfx.ToggleMusic(); Refresh(); }, 46); UIKit.Place((RectTransform)bMus.transform, 0.5f, 1, 0.5f, 1, 158, -558, 304, 112);
+            var b3 = UIKit.Btn(col.transform, "Çıkış", Theme.BtnDanger, () => Application.Quit(), 30); UIKit.Place((RectTransform)b3.transform, 0.5f, 1, 0.5f, 1, 0, -686, 620, 80);
+            var v = UIKit.Label(col.transform, "v0.2  ·  Almanya ve Türkiye tam odak ağaçlarıyla", 19, Theme.TextDim, TextAnchor.MiddleCenter); UIKit.Place(v.rectTransform, 0.5f, 0, 0.5f, 0, 0, 14, 740, 30);
+        }
+
+        public override void Refresh()
+        {
+            bCont.interactable = SaveSystem.HasSave();
+            UIKit.SetText(bSfx, "Ses: " + (Sfx.SoundOn ? "Açık" : "Kapalı"));
+            UIKit.SetText(bMus, "Müzik: " + (Sfx.MusicOn ? "Açık" : "Kapalı"));
         }
     }
 
@@ -83,17 +100,22 @@ namespace IronDawn
     public class CountrySelectScreen : ScreenBase
     {
         string chosen = "GER";
-        RectTransform list; Text detail; Text title; Image flag; Button start;
+        RectTransform list; Text detail; Text title; RawImage flag; Button start;
         public CountrySelectScreen(Transform parent)
         {
             GameObject go; var body = UIManager.Modal(parent, "Ülkeni Seç  ·  1 Ocak 1939", 0, 0, () => { Hide(); UIManager.I.main.Show(); }, out go, true); root = go;
-            ScrollRect sr; list = UIKit.Scroll(body, true, false, out sr);
-            var srt = (RectTransform)sr.transform; srt.anchorMin = Vector2.zero; srt.anchorMax = new Vector2(0.38f, 1); srt.offsetMin = Vector2.zero; srt.offsetMax = Vector2.zero;
-            var right = UIKit.Panel(body, Theme.PanelLight, true, "Detail"); right.rectTransform.anchorMin = new Vector2(0.4f, 0); right.rectTransform.anchorMax = Vector2.one; right.rectTransform.offsetMin = right.rectTransform.offsetMax = Vector2.zero;
-            flag = UIKit.FlagBox(right.transform, Color.gray, 140, 92); UIKit.Place((RectTransform)flag.transform.parent, 0, 1, 0, 1, 30, -30, 140, 92);
-            title = UIKit.Label(right.transform, "", 56, Theme.Text, TextAnchor.MiddleLeft, FontStyle.Bold); UIKit.Place(title.rectTransform, 0, 1, 0, 1, 190, -30, 900, 92);
-            detail = UIKit.Label(right.transform, "", 30, Theme.Text, TextAnchor.UpperLeft); UIKit.Place(detail.rectTransform, 0, 1, 0, 1, 34, -150, 1000, 560);
-            start = UIKit.Btn(right.transform, "Oyuna Başla", Theme.BtnAccent, () => { Hide(); GameManager.I.StartNewGame(chosen); }, 42); UIKit.Place((RectTransform)start.transform, 1, 0, 1, 0, -30, 30, 520, 100);
+            ScrollRect sr; list = UIKit.Scroll(body, true, false, out sr, false);
+            var srt = (RectTransform)sr.transform; srt.anchorMin = Vector2.zero; srt.anchorMax = new Vector2(0.58f, 1); srt.offsetMin = Vector2.zero; srt.offsetMax = Vector2.zero;
+            var grid = list.gameObject.AddComponent<GridLayoutGroup>(); grid.cellSize = new Vector2(232, 196); grid.spacing = new Vector2(10, 10); grid.padding = new RectOffset(4, 4, 4, 4);
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount; grid.constraintCount = 4; grid.childAlignment = TextAnchor.UpperCenter;
+            var fit = list.gameObject.AddComponent<ContentSizeFitter>(); fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            var right = UIKit.Panel(body, Theme.PanelLight, true, "Detail"); right.rectTransform.anchorMin = new Vector2(0.59f, 0); right.rectTransform.anchorMax = Vector2.one; right.rectTransform.offsetMin = right.rectTransform.offsetMax = Vector2.zero;
+            flag = UIKit.Flag(right.transform, chosen, 204, 136); UIKit.PlaceFlag(flag, 0.5f, 1, 0.5f, 1, 0, -16, 204, 136);
+            title = UIKit.Label(right.transform, "", 38, Theme.Text, TextAnchor.MiddleCenter, FontStyle.Bold); UIKit.Place(title.rectTransform, 0.5f, 1, 0.5f, 1, 0, -158, 640, 50);
+            title.resizeTextForBestFit = true; title.resizeTextMinSize = 22; title.resizeTextMaxSize = 38;
+            detail = UIKit.Label(right.transform, "", 23, Theme.Text, TextAnchor.UpperLeft); UIKit.Stretch(detail.rectTransform, 24, 140, 24, 214);
+            detail.resizeTextForBestFit = true; detail.resizeTextMinSize = 16; detail.resizeTextMaxSize = 23;
+            start = UIKit.Btn(right.transform, "OYUNA BAŞLA", Theme.BtnAccent, () => { Hide(); GameManager.I.StartNewGame(chosen); }, 38); UIKit.Place((RectTransform)start.transform, 0.5f, 0, 0.5f, 0, 0, 16, 560, 112);
         }
 
         public override void Show() { base.Show(); Build(); }
@@ -102,27 +124,28 @@ namespace IronDawn
         {
             UIKit.ClearChildren(list);
             var defs = new List<CountryDef>(CountryDefs.All);
+            var order = new List<string> { "GER", "TUR", "ENG", "FRA", "SOV", "USA", "JAP", "ITA" };
             defs.Sort((a, b) =>
             {
-                int sa = a.tree != "GEN" ? 0 : (a.major ? 1 : 2), sb = b.tree != "GEN" ? 0 : (b.major ? 1 : 2);
+                int sa = order.IndexOf(a.tag), sb = order.IndexOf(b.tag);
+                if (sa < 0) sa = 100; if (sb < 0) sb = 100;
                 return sa != sb ? sa.CompareTo(sb) : string.Compare(a.name, b.name, StringComparison.Ordinal);
             });
             foreach (var d in defs)
             {
                 var def = d;
-                var row = UIKit.Btn(list, "", def.tag == chosen ? Theme.BtnAccent : Theme.Btn, () => { chosen = def.tag; Build(); }, 24); UIKit.Item((RectTransform)row.transform, 78);
-                var f = UIKit.FlagBox(row.transform, U.Hex(def.color), 70, 46); UIKit.Place((RectTransform)f.transform.parent, 0, 0.5f, 0, 0.5f, 14, 0, 70, 46); f.transform.parent.GetComponent<Image>().raycastTarget = false; f.raycastTarget = false;
-                var n = UIKit.Label(row.transform, def.name, 30, Theme.Text, TextAnchor.MiddleLeft, FontStyle.Bold); UIKit.Place(n.rectTransform, 0, 0.5f, 0, 0.5f, 100, 12, 380, 40);
-                var s = UIKit.Label(row.transform, def.tree != "GEN" ? "TAM ODAK AĞACI" : (def.major ? "Büyük güç" : "Küçük güç"), 19, def.tree != "GEN" ? Theme.Accent : Theme.TextDim, TextAnchor.MiddleLeft); UIKit.Place(s.rectTransform, 0, 0.5f, 0, 0.5f, 100, -16, 380, 28);
+                var card = UIKit.Btn(list, "", def.tag == chosen ? Theme.BtnAccent : Theme.Btn, () => { chosen = def.tag; Build(); }, 24);
+                var f = UIKit.Flag(card.transform, def.tag, 186, 124); UIKit.PlaceFlag(f, 0.5f, 1, 0.5f, 1, 0, -10, 186, 124);
+                var n = UIKit.Label(card.transform, def.name, 22, Theme.Text, TextAnchor.MiddleCenter, FontStyle.Bold); UIKit.Place(n.rectTransform, 0.5f, 0, 0.5f, 0, 0, 24, 222, 34);
+                n.resizeTextForBestFit = true; n.resizeTextMinSize = 13; n.resizeTextMaxSize = 22;
+                if (def.tree != "GEN") { var s = UIKit.Label(card.transform, "TAM ODAK AĞACI", 15, def.tag == chosen ? Theme.Text : Theme.Accent, TextAnchor.MiddleCenter, FontStyle.Bold); UIKit.Place(s.rectTransform, 0.5f, 0, 0.5f, 0, 0, 4, 222, 20); }
             }
             var cd = CountryDefs.Get(chosen);
-            flag.color = U.Hex(cd.color); title.text = cd.name;
-            string tree = cd.tree != "GEN" ? "Tam, ülkeye özel Odak Ağacı (" + FocusTrees.Tree(cd.tree).list.Count + " odak)" : "Genel Odak Ağacı (12 odak)";
-            detail.text = "Lider: " + cd.leader + "\nİdeoloji: " + U.IdeoName(cd.ideology) + "\n\nSivil fabrika: " + cd.civ + "     Askeri fabrika: " + cd.mil +
-                "\nBaşlangıç tümenleri: " + cd.inf + " piyade, " + cd.arm + " zırhlı, " + cd.air + " hava\nİnsan gücü: " + U.Num(cd.manpower * 1000f) +
-                "\n\n" + tree + "\n\n" + Blurb(cd.tag);
-            var ctry = Game.C(chosen);
-            if (MapRenderer.I != null && Game.inGame) { }
+            UIKit.SetFlag(flag, cd.tag); title.text = cd.name;
+            string tree = cd.tree != "GEN" ? "Ülkeye özel Odak Ağacı (" + FocusTrees.Tree(cd.tree).list.Count + " odak)" : "Genel Odak Ağacı (12 odak)";
+            detail.text = "Lider: " + cd.leader + "\nİdeoloji: " + U.IdeoName(cd.ideology) + "\nFabrika: " + cd.civ + " sivil, " + cd.mil + " askeri" +
+                "\nOrdu: " + cd.inf + " piyade, " + cd.arm + " zırhlı, " + cd.air + " hava, " + cd.nav + " filo\nİnsan gücü: " + U.Num(cd.manpower * 1000f) +
+                "\n" + tree + "\n\n" + Blurb(cd.tag);
         }
 
         static string Blurb(string tag)
@@ -134,6 +157,8 @@ namespace IronDawn
                 case "SOV": return "Dünyanın en büyük ordusu ve devasa sanayi. Almanya ile paktı kullan ya da onu aşıp doğuya hamle yap.";
                 case "ENG": return "Deniz aşırı imparatorluk, Avrupa'nın dengesini korumak zorunda.";
                 case "FRA": return "Maginot Hattı'nın arkasında bekleyen büyük bir ordu.";
+                case "USA": return "Okyanusların ötesinde uyuyan sanayi devi. Ne zaman uyanacağına sen karar ver.";
+                case "JAP": return "Çin'de süren savaş, Pasifik'te büyüyen gerilim. Donanman güçlü, kaynakların kısıtlı.";
                 case "ITA": return "Akdeniz'i 'Mare Nostrum' yapma hayali.";
                 default: return "Zor bir dünya düzeninde ayakta kalmaya çalışan bir ulus.";
             }
@@ -143,16 +168,24 @@ namespace IronDawn
     // ===================== DURAKLATMA MENUSU =====================
     public class PauseScreen : ScreenBase
     {
+        Button bSfx, bMus;
         public PauseScreen(Transform parent)
         {
-            GameObject go; var body = UIManager.Modal(parent, "Menü", 700, 700, () => Hide(), out go); root = go;
+            GameObject go; var body = UIManager.Modal(parent, "Menü", 760, 780, () => Hide(), out go); root = go;
             string[] names = { "Devam Et", "Oyunu Kaydet", "Kayıtlı Oyunu Yükle", "Ana Menü" };
             Action[] acts = { () => Hide(), () => { SaveSystem.Save(); HUD.I.Toast("Oyun kaydedildi.", 1); Hide(); }, () => { if (SaveSystem.HasSave()) { Hide(); GameManager.I.LoadAndStart(); } else HUD.I.Toast("Kayıt bulunamadı.", 2); }, () => { Hide(); GameManager.I.ToMainMenu(); } };
             for (int i = 0; i < 4; i++)
             {
-                var b = UIKit.Btn(body, names[i], i == 3 ? Theme.BtnDanger : Theme.Btn, acts[i], 34);
-                UIKit.Place((RectTransform)b.transform, 0.5f, 1, 0.5f, 1, 0, -20 - i * 130, 560, 106);
+                var b = UIKit.Btn(body, names[i], i == 3 ? Theme.BtnDanger : (i == 0 ? Theme.BtnAccent : Theme.Btn), acts[i], 32);
+                UIKit.Place((RectTransform)b.transform, 0.5f, 1, 0.5f, 1, 0, -4 - i * 112, 600, 100);
             }
+            bSfx = UIKit.IconBtn(body, "sound", "Ses: Açık", Theme.Btn, () => { Sfx.ToggleSound(); Refresh(); }, 46); UIKit.Place((RectTransform)bSfx.transform, 0.5f, 1, 0.5f, 1, -152, -460, 296, 120);
+            bMus = UIKit.IconBtn(body, "music", "Müzik: Açık", Theme.Btn, () => { Sfx.ToggleMusic(); Refresh(); }, 46); UIKit.Place((RectTransform)bMus.transform, 0.5f, 1, 0.5f, 1, 152, -460, 296, 120);
+        }
+        public override void Refresh()
+        {
+            UIKit.SetText(bSfx, "Ses: " + (Sfx.SoundOn ? "Açık" : "Kapalı"));
+            UIKit.SetText(bMus, "Müzik: " + (Sfx.MusicOn ? "Açık" : "Kapalı"));
         }
         public override void Show() { base.Show(); GameManager.I.SetModal(true); }
         public override void Hide() { base.Hide(); GameManager.I.SetModal(false); }
@@ -161,13 +194,14 @@ namespace IronDawn
     // ===================== OLAY PENCERESI =====================
     public class EventPopup : ScreenBase
     {
-        Text title, desc; RectTransform opts; GameEvent cur; Country cc;
+        Text title, desc; RectTransform opts; RawImage evFlag; GameEvent cur; Country cc;
         Queue<KeyValuePair<GameEvent, Country>> queue = new Queue<KeyValuePair<GameEvent, Country>>();
         public EventPopup(Transform parent)
         {
-            GameObject go; var body = UIManager.Modal(parent, "", 1100, 760, null, out go); root = go;
+            GameObject go; var body = UIManager.Modal(parent, "", 1100, 800, null, out go); root = go;
             var frame = body.parent;
             title = UIKit.Label(frame, "", 46, Theme.Accent, TextAnchor.MiddleCenter, FontStyle.Bold); UIKit.Place(title.rectTransform, 0.5f, 1, 0.5f, 1, 0, -26, 1000, 80);
+            evFlag = UIKit.Flag(frame, null, 108, 72); UIKit.PlaceFlag(evFlag, 0, 1, 0, 1, 22, -22, 108, 72);
             var band = UIKit.Panel(frame, new Color(0.3f, 0.12f, 0.1f, 1f), false, "Band"); UIKit.Place(band.rectTransform, 0.5f, 1, 0.5f, 1, 0, -112, 1040, 10);
             desc = UIKit.Label(frame, "", 30, Theme.Text, TextAnchor.UpperLeft); UIKit.Place(desc.rectTransform, 0.5f, 1, 0.5f, 1, 0, -140, 980, 280);
             opts = UIKit.R(frame, "Opts"); UIKit.Place(opts, 0.5f, 0, 0.5f, 0, 0, 30, 980, 260);
@@ -186,12 +220,14 @@ namespace IronDawn
             var kv = queue.Dequeue(); cur = kv.Key; cc = kv.Value;
             root.SetActive(true); root.transform.SetAsLastSibling(); GameManager.I.SetModal(true);
             title.text = cur.title; desc.text = cur.desc;
+            UIKit.SetFlag(evFlag, cc != null ? cc.tag : Game.playerTag);
+            Sfx.Play("notify");
             UIKit.ClearChildren(opts);
             for (int i = 0; i < cur.options.Count; i++)
             {
                 int oi = i; var o = cur.options[i];
                 var sb = new System.Text.StringBuilder(o.text);
-                var b = UIKit.Btn(opts, "", Theme.Btn, () => { Events.Choose(cur, oi, cc); Next(); }, 28); UIKit.Item((RectTransform)b.transform, 96);
+                var b = UIKit.Btn(opts, "", Theme.Btn, () => { Events.Choose(cur, oi, cc); Next(); }, 28); UIKit.Item((RectTransform)b.transform, 100);
                 var t = UIKit.Label(b.transform, o.text, 28, Theme.Text, TextAnchor.UpperLeft, FontStyle.Bold); UIKit.Stretch(t.rectTransform, 20, 8, 20, 6); 
                 var fx = new System.Text.StringBuilder(); foreach (var e in o.effects) if (e.text != null) { if (fx.Length > 0) fx.Append("  ·  "); fx.Append(e.text); }
                 var s = UIKit.Label(b.transform, fx.ToString(), 20, Theme.TextDim, TextAnchor.LowerLeft); UIKit.Stretch(s.rectTransform, 20, 6, 20, 40);

@@ -92,7 +92,7 @@ namespace IronDawn
             });
             S(1939, 8, 23, "pact", () => { if (Ai("GER") && Alive("SOV")) { Game.C("GER").flags.Add("ger_sov_pact"); Game.C("SOV").flags.Add("ger_sov_pact"); } });
             S(1939, 9, 1, "poland", () => { if (Ai("GER")) War("GER", "POL"); });
-            S(1939, 10, 19, "turpact", () => { var t = Game.C("TUR"); if (t != null && t.alive && !t.Has("tr_allied") && !t.Has("tr_neutral") && !t.Has("tr_axis")) Events.Fire("tur_pact", t); });
+            S(1939, 10, 19, "turpact", () => { var t = Game.C("TUR"); if (t != null && t.alive && t.tag == Game.playerTag && !t.Has("tr_allied") && !t.Has("tr_neutral") && !t.Has("tr_axis")) Events.Fire("tur_pact", t); });
             S(1939, 11, 30, "winter", () => { if (Ai("SOV")) War("SOV", "FIN"); });
             S(1940, 4, 9, "norway", () => { if (Ai("GER")) { War("GER", "DEN"); War("GER", "NOR"); } });
             S(1940, 5, 10, "gelb", () => { if (Ai("GER")) { War("GER", "NED"); War("GER", "BEL"); War("GER", "FRA"); } });
@@ -100,6 +100,10 @@ namespace IronDawn
             S(1940, 8, 30, "hu_join", () => { Join("HUN", "GER"); Join("ROM", "GER"); });
             S(1940, 10, 28, "greece", () => { if (Ai("ITA")) War("ITA", "GRE"); });
             S(1941, 3, 1, "bg_join", () => { Join("BUL", "GER"); });
+            S(1937, 7, 7, "china", () => { });
+            S(1940, 9, 27, "tripartite", () => { var j = Game.C("JAP"); var g = Game.C("GER"); if (j != null && g != null && j.alive && g.alive && j.ai) { Game.Notify("Japonya, Üçlü Pakt'ı imzaladı.", 0); j.flags.Add("tripartite"); } });
+            S(1941, 12, 7, "pearl", () => { if (Ai("JAP")) War("JAP", "USA"); });
+            S(1941, 12, 11, "us_war", () => { var u = Game.C("USA"); if (u == null || !u.alive || !u.atWar.Contains("JAP")) return; if (Ai("GER")) War("GER", "USA"); if (u.ai) { Join("USA", "ENG"); } });
             S(1941, 4, 6, "balkan", () => { if (Ai("GER")) { War("GER", "YUG"); War("GER", "GRE"); } });
             S(1941, 6, 22, "barbarossa", () => { if (Ai("GER")) { Join("FIN", "GER"); Join("SLO", "GER"); War("GER", "SOV"); } });
         }

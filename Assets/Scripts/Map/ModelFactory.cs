@@ -1,133 +1,182 @@
 using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 
 namespace IronDawn
 {
     public static class ModelFactory
     {
-        static Mesh cube, cyl, sph, cap;
-        static Mesh soldier, tank, plane, flag, cityBlocks;
+        static Mesh cube;
+        static readonly Dictionary<string, Mesh> cache = new Dictionary<string, Mesh>();
+        static Mesh flagQuad;
 
-        class Builder
+        // Tools/generate_models.py ciktisi: Resources/Models/<ad>.bytes
+        public static Mesh Load(string name)
         {
-            public List<Vector3> v = new List<Vector3>(); public List<Vector3> n = new List<Vector3>();
-            public List<Color32> c = new List<Color32>(); public List<int> t = new List<int>();
-            public void Add(Mesh m, Vector3 pos, Vector3 euler, Vector3 scale, Color32 col)
+            Mesh m;
+            if (cache.TryGetValue(name, out m) && m != null) return m;
+            var ta = Resources.Load<TextAsset>("Models/" + name);
+            using (var br = new BinaryReader(new MemoryStream(ta.bytes)))
             {
-                var mat = Matrix4x4.TRS(pos, Quaternion.Euler(euler), scale);
-                var mv = m.vertices; var mn = m.normals; var mt = m.triangles;
-                int off = v.Count;
-                for (int i = 0; i < mv.Length; i++) { v.Add(mat.MultiplyPoint3x4(mv[i])); n.Add(mat.MultiplyVector(mn[i]).normalized); c.Add(col); }
-                for (int i = 0; i < mt.Length; i++) t.Add(mt[i] + off);
+                br.ReadBytes(4);
+                int vc = br.ReadInt32(), ic = br.ReadInt32();
+                var v = new Vector3[vc]; var n = new Vector3[vc]; var c = new Color32[vc]; var t = new int[ic];
+                for (int i = 0; i < vc; i++) v[i] = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle());
+                for (int i = 0; i < vc; i++) n[i] = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle());
+                for (int i = 0; i < vc; i++) c[i] = new Color32(br.ReadByte(), br.ReadByte(), br.ReadByte(), br.ReadByte());
+                for (int i = 0; i < ic; i++) t[i] = br.ReadInt32();
+                m = new Mesh { name = name };
+                m.vertices = v; m.normals = n; m.colors32 = c; m.triangles = t;
+                m.RecalculateBounds();
             }
-            public Mesh Build(string name)
-            {
-                var m = new Mesh { name = name };
-                if (v.Count > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-                m.SetVertices(v); m.SetNormals(n); m.SetColors(c); m.SetTriangles(t, 0);
-                m.RecalculateBounds(); return m;
-            }
-        }
-
-        static Mesh Prim(PrimitiveType t)
-        {
-            var go = GameObject.CreatePrimitive(t);
-            var m = go.GetComponent<MeshFilter>().sharedMesh;
-            Object.Destroy(go);
+            cache[name] = m;
             return m;
         }
 
-        static void Init()
+        public static Mesh Soldier(string tag)
         {
-            if (cube != null) return;
-            cube = Prim(PrimitiveType.Cube); cyl = Prim(PrimitiveType.Cylinder); sph = Prim(PrimitiveType.Sphere); cap = Prim(PrimitiveType.Capsule);
+            if (tag == "GER") return Load("soldier_ger");
+            if (tag == "ENG" || tag == "CAN" || tag == "USA") return Load("soldier_brit");
+            return Load("soldier_gen");
+        }
+        public static Mesh Tank() { return Load("tank"); }
+        public static Mesh Plane() { return Load("plane"); }
+        public static Mesh Warship() { return Load("warship"); }
+        public static Mesh Transport() { return Load("transport"); }
+        public static Mesh FlagPole() { return Load("flagpole"); }
+
+        // dalgalanan bayrak bezi (UV'li, bolumlu)
+        public static Mesh FlagQuad()
+        {
+            if (flagQuad != null) return flagQuad;
+            const int seg = 8;
+            var v = new Vector3[(seg + 1) * 2]; var uv = new Vector2[v.Length]; var t = new int[seg * 6];
+            for (int i = 0; i <= seg; i++)
+            {
+                float u = i / (float)seg;
+                v[i * 2] = new Vector3(u * 0.9f, 0.92f, 0); v[i * 2 + 1] = new Vector3(u * 0.9f, 1.52f, 0);
+                uv[i * 2] = new Vector2(u, 0); uv[i * 2 + 1] = new Vector2(u, 1);
+            }
+            for (int i = 0, k = 0; i < seg; i++)
+            {
+                int a = i * 2;
+                t[k++] = a; t[k++] = a + 1; t[k++] = a + 2; t[k++] = a + 2; t[k++] = a + 1; t[k++] = a + 3;
+            }
+            flagQuad = new Mesh { name = "FlagQuad" };
+            flagQuad.vertices = v; flagQuad.uv = uv; flagQuad.triangles = t; flagQuad.RecalculateBounds();
+            return flagQuad;
         }
 
-        static Color32 T() { return new Color32(255, 255, 255, 255); }           // ulke rengi
-        static Color32 F(float r, float g, float b) { return new Color32((byte)(r * 255), (byte)(g * 255), (byte)(b * 255), 0); }
-
-        public static Mesh Soldier()
+        static string Landmark(string owner)
         {
-            if (soldier != null) return soldier; Init();
-            var b = new Builder();
-            b.Add(cyl, new Vector3(-0.1f, 0.26f, 0), Vector3.zero, new Vector3(0.15f, 0.26f, 0.15f), F(0.22f, 0.24f, 0.18f));
-            b.Add(cyl, new Vector3(0.1f, 0.26f, 0), Vector3.zero, new Vector3(0.15f, 0.26f, 0.15f), F(0.22f, 0.24f, 0.18f));
-            b.Add(cube, new Vector3(0, 0.78f, 0), Vector3.zero, new Vector3(0.42f, 0.52f, 0.24f), T());
-            b.Add(sph, new Vector3(0, 1.15f, 0), Vector3.zero, new Vector3(0.22f, 0.22f, 0.22f), F(0.85f, 0.68f, 0.52f));
-            b.Add(sph, new Vector3(0, 1.22f, 0), Vector3.zero, new Vector3(0.28f, 0.17f, 0.28f), F(0.32f, 0.35f, 0.33f));
-            b.Add(cube, new Vector3(-0.28f, 0.8f, 0.05f), new Vector3(30, 0, 0), new Vector3(0.1f, 0.42f, 0.1f), T());
-            b.Add(cube, new Vector3(0.28f, 0.8f, 0.1f), new Vector3(60, 0, 0), new Vector3(0.1f, 0.42f, 0.1f), T());
-            b.Add(cube, new Vector3(0.22f, 0.82f, 0.38f), Vector3.zero, new Vector3(0.06f, 0.07f, 0.8f), F(0.2f, 0.13f, 0.08f));
-            return soldier = b.Build("Soldier");
+            switch (owner)
+            {
+                case "TUR": case "EGY": case "IRQ": case "IRN": case "SAU": case "AFG": case "ALB": return "c_mosque";
+                case "JAP": case "CHI": case "MAN": case "MON": return "c_pagoda";
+                case "USA": return "c_tower";
+                default: return "c_church";
+            }
         }
 
-        public static Mesh Tank()
+        struct Part { public Vector3[] v; public Vector3[] n; public Color32[] c; public int[] t; }
+        static readonly Dictionary<string, Part> parts = new Dictionary<string, Part>();
+        static Part GetPart(string name)
         {
-            if (tank != null) return tank; Init();
-            var b = new Builder();
-            b.Add(cube, new Vector3(0, 0.36f, 0), Vector3.zero, new Vector3(1.2f, 0.34f, 2.0f), T());
-            b.Add(cube, new Vector3(-0.72f, 0.3f, 0), Vector3.zero, new Vector3(0.3f, 0.42f, 2.3f), F(0.15f, 0.15f, 0.15f));
-            b.Add(cube, new Vector3(0.72f, 0.3f, 0), Vector3.zero, new Vector3(0.3f, 0.42f, 2.3f), F(0.15f, 0.15f, 0.15f));
-            b.Add(cyl, new Vector3(0, 0.68f, -0.1f), Vector3.zero, new Vector3(0.9f, 0.14f, 0.9f), T());
-            b.Add(cube, new Vector3(0, 0.78f, -0.1f), Vector3.zero, new Vector3(0.3f, 0.1f, 0.3f), F(0.2f, 0.2f, 0.2f));
-            b.Add(cyl, new Vector3(0, 0.7f, 1.0f), new Vector3(90, 0, 0), new Vector3(0.12f, 0.75f, 0.12f), F(0.18f, 0.18f, 0.18f));
-            return tank = b.Build("Tank");
+            Part p;
+            if (parts.TryGetValue(name, out p)) return p;
+            var m = Load(name);
+            p = new Part { v = m.vertices, n = m.normals, c = m.colors32, t = m.triangles };
+            parts[name] = p;
+            return p;
         }
 
-        public static Mesh Plane()
+        class Chunk
         {
-            if (plane != null) return plane; Init();
-            var b = new Builder();
-            b.Add(cap, Vector3.zero, new Vector3(90, 0, 0), new Vector3(0.32f, 0.95f, 0.32f), T());
-            b.Add(cube, new Vector3(0, 0, 0.1f), Vector3.zero, new Vector3(2.6f, 0.06f, 0.55f), F(0.3f, 0.32f, 0.3f));
-            b.Add(cube, new Vector3(0, 0.02f, -0.85f), Vector3.zero, new Vector3(1.0f, 0.05f, 0.3f), F(0.3f, 0.32f, 0.3f));
-            b.Add(cube, new Vector3(0, 0.22f, -0.85f), Vector3.zero, new Vector3(0.05f, 0.42f, 0.32f), T());
-            b.Add(sph, new Vector3(0, 0, 0.95f), Vector3.zero, new Vector3(0.3f, 0.3f, 0.3f), F(0.15f, 0.15f, 0.15f));
-            b.Add(cube, new Vector3(0, 0.2f, 0.3f), Vector3.zero, new Vector3(0.22f, 0.16f, 0.4f), F(0.6f, 0.75f, 0.85f));
-            return plane = b.Build("Plane");
+            public List<Vector3> v = new List<Vector3>(); public List<Vector3> n = new List<Vector3>();
+            public List<Color32> c = new List<Color32>(); public List<int> t = new List<int>();
+            public void Add(Part m, Vector3 pos, float yaw, float scale)
+            {
+                var q = Quaternion.Euler(0, yaw, 0);
+                int off = v.Count;
+                for (int i = 0; i < m.v.Length; i++) { v.Add(pos + q * m.v[i] * scale); n.Add(q * m.n[i]); c.Add(m.c[i]); }
+                for (int i = 0; i < m.t.Length; i++) t.Add(m.t[i] + off);
+            }
         }
 
-        public static Mesh Flag()
+        // sehirler: harita parcalarina bolunmus mesh listesi (kamera disi parcalar cizilmez)
+        public static List<Mesh> Cities()
         {
-            if (flag != null) return flag; Init();
-            var b = new Builder();
-            b.Add(cyl, new Vector3(0, 0.6f, 0), Vector3.zero, new Vector3(0.05f, 0.6f, 0.05f), F(0.8f, 0.8f, 0.8f));
-            b.Add(cube, new Vector3(0.3f, 1.0f, 0), Vector3.zero, new Vector3(0.6f, 0.38f, 0.03f), T());
-            b.Add(sph, new Vector3(0, 1.22f, 0), Vector3.zero, new Vector3(0.1f, 0.1f, 0.1f), F(0.9f, 0.75f, 0.2f));
-            return flag = b.Build("Flag");
-        }
-
-        // buyuk sehirler icin bina kumeleri (dunya koordinatinda tek mesh)
-        public static Mesh CityBlocks()
-        {
-            if (cityBlocks != null) return cityBlocks; Init();
-            var b = new Builder();
+            var chunks = new Dictionary<int, Chunk>();
             var rnd = new System.Random(5);
             for (int i = 1; i < Game.provs.Length; i++)
             {
                 var p = Game.provs[i];
                 foreach (var c in p.cities)
                 {
-                    if (c.vp < 6) continue;
+                    if (c.vp < 5) continue;
                     var wp = MapData.PixelToWorld(c.x, c.y);
-                    float y = MapData.SurfaceY(wp);
-                    int count = Mathf.Clamp(c.vp / 3 + 2, 3, 9);
-                    float spread = 0.25f + c.vp * 0.012f;
+                    int key = ((int)c.x / 400) * 100 + (int)c.y / 400;
+                    Chunk ch; if (!chunks.TryGetValue(key, out ch)) { ch = new Chunk(); chunks[key] = ch; }
+                    int count = Mathf.Clamp(c.vp / 3 + 3, 4, 10);
+                    float spread = 0.45f + c.vp * 0.014f;
                     for (int k = 0; k < count; k++)
                     {
-                        float h = 0.25f + (float)rnd.NextDouble() * (0.25f + c.vp * 0.02f);
-                        float w = 0.16f + (float)rnd.NextDouble() * 0.14f;
-                        var off = new Vector3(((float)rnd.NextDouble() - 0.5f) * spread * 2f, 0, ((float)rnd.NextDouble() - 0.5f) * spread * 2f);
-                        float g = 0.55f + (float)rnd.NextDouble() * 0.25f;
-                        b.Add(cube, new Vector3(wp.x, y + h * 0.5f, wp.z) + off, new Vector3(0, (float)rnd.NextDouble() * 90f, 0), new Vector3(w, h, w), F(g, g * 0.97f, g * 0.9f));
+                        string name;
+                        if (k == 0) name = Landmark(p.owner);
+                        else if (k == 1 && p.ind > 0) name = "c_factory";
+                        else
+                        {
+                            int r = rnd.Next(10);
+                            name = c.vp >= 15 && r < 3 ? (p.owner == "USA" ? "c_tower" : "c_block") : (r < 6 ? "c_house" : "c_house2");
+                        }
+                        float ang = k * 2.399f, rad = k == 0 ? 0f : spread * Mathf.Sqrt(k / (float)count);
+                        var pos = new Vector3(wp.x + Mathf.Cos(ang) * rad, 0, wp.z + Mathf.Sin(ang) * rad);
+                        if (!MapData.IsLand(MapData.ProvinceAtWorld(pos))) continue;
+                        pos.y = MapData.SurfaceY(pos) - 0.02f;
+                        ch.Add(GetPart(name), pos, rnd.Next(4) * 90f + rnd.Next(-15, 15), k == 0 ? 0.95f + c.vp * 0.012f : 0.9f + (float)rnd.NextDouble() * 0.3f);
                     }
                 }
             }
-            return cityBlocks = b.Build("Cities");
+            var list = new List<Mesh>();
+            foreach (var ch in chunks.Values)
+            {
+                if (ch.v.Count == 0) continue;
+                var m = new Mesh { name = "Cities", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                m.SetVertices(ch.v); m.SetNormals(ch.n); m.SetColors(ch.c); m.SetTriangles(ch.t, 0);
+                m.RecalculateBounds(); list.Add(m);
+            }
+            return list;
         }
 
-        public static Mesh CubeMesh() { Init(); return cube; }
+        public static Mesh CubeMesh()
+        {
+            if (cube == null)
+            {
+                var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                cube = go.GetComponent<MeshFilter>().sharedMesh;
+                Object.Destroy(go);
+            }
+            return cube;
+        }
+    }
 
-        public static void Reset() { soldier = tank = plane = flag = cityBlocks = null; }
+    public static class Flags
+    {
+        static readonly Dictionary<string, Texture2D> cache = new Dictionary<string, Texture2D>();
+        public static Texture2D Get(string tag)
+        {
+            if (string.IsNullOrEmpty(tag)) return null;
+            Texture2D t;
+            if (cache.TryGetValue(tag, out t)) return t;
+            var ta = Resources.Load<TextAsset>("Flags/" + tag);
+            if (ta != null)
+            {
+                t = new Texture2D(2, 2, TextureFormat.RGBA32, true);
+                t.LoadImage(ta.bytes);
+                t.wrapMode = TextureWrapMode.Clamp;
+            }
+            cache[tag] = t;
+            return t;
+        }
     }
 }

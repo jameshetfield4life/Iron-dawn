@@ -101,7 +101,7 @@ namespace IronDawn
                     area = d.area, coastal = d.coastal, vp = d.vp, ind = d.ind, cx = d.cx, cy = d.cy, nb = d.nb ?? new int[0], sea = d.sea ?? new int[0]
                 };
                 p.pos = MapData.PixelToWorld(d.cx, d.cy);
-                p.pos.y = MapData.SurfaceY(p.pos);
+                p.pos.y = p.IsSea ? 0f : MapData.SurfaceY(p.pos);
                 if (d.cities != null) foreach (var c in d.cities) p.cities.Add(new CityInfo { name = c.name, vp = c.vp, x = c.x, y = c.y });
                 provs[d.id] = p;
             }
@@ -134,7 +134,9 @@ namespace IronDawn
 
             // fraksiyonlar
             MakeFaction("mihver", "Mihver Devletleri", "GER", "ITA");
-            MakeFaction("itilaf", "Müttefikler", "ENG", "FRA");
+            MakeFaction("itilaf", "Müttefikler", "ENG", "FRA", "CAN");
+            C("CHI").atWar.Add("JAP"); C("JAP").atWar.Add("CHI");
+            MakeFaction("asya", "Doğu Asya Bloku", "JAP", "MAN");
 
             // baslangic birlikleri
             foreach (var def in CountryDefs.All)
@@ -192,6 +194,12 @@ namespace IronDawn
             for (int i = 0; i < def.inf; i++) Sim.NewDivision(c.tag, UnitType.Infantry, PickWeighted(own, weights));
             for (int i = 0; i < def.arm; i++) Sim.NewDivision(c.tag, UnitType.Armor, PickWeighted(own, weights));
             for (int i = 0; i < def.air; i++) Sim.NewDivision(c.tag, UnitType.Air, PickWeighted(own, weights));
+            var ports = own.FindAll(p => Sim.SeaNext(p.id) != 0);
+            if (ports.Count > 0)
+            {
+                var pw = new List<float>(); foreach (var p in ports) pw.Add(1f + p.ind + p.vp);
+                for (int i = 0; i < def.nav; i++) Sim.NewDivision(c.tag, UnitType.Navy, Sim.SeaNext(PickWeighted(ports, pw)));
+            }
         }
 
         static int PickWeighted(List<Province> l, List<float> w)

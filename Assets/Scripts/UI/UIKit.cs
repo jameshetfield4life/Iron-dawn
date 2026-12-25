@@ -64,7 +64,7 @@ namespace IronDawn
             var go = new GameObject(name);
             var c = go.AddComponent<Canvas>(); c.renderMode = RenderMode.ScreenSpaceOverlay; c.sortingOrder = order;
             var s = go.AddComponent<CanvasScaler>();
-            s.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; s.referenceResolution = new Vector2(1920, 1080); s.matchWidthOrHeight = 0.5f;
+            s.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; s.referenceResolution = new Vector2(1680, 945); s.matchWidthOrHeight = 0.5f;
             go.AddComponent<GraphicRaycaster>();
             return c;
         }
@@ -110,11 +110,57 @@ namespace IronDawn
             var img = Panel(parent, c, true, name);
             var b = img.gameObject.AddComponent<Button>(); b.targetGraphic = img;
             var cb = b.colors; cb.normalColor = Color.white; cb.highlightedColor = new Color(1.1f, 1.1f, 1.1f); cb.pressedColor = new Color(0.7f, 0.7f, 0.7f); cb.disabledColor = new Color(0.5f, 0.5f, 0.5f, 0.6f); b.colors = cb;
-            if (onClick != null) b.onClick.AddListener(() => { onClick(); });
+            if (onClick != null) b.onClick.AddListener(() => { Sfx.Play("click", 0.7f); onClick(); });
             if (!string.IsNullOrEmpty(label))
             {
                 var t = Label(img.transform, label, fs, Theme.Text, TextAnchor.MiddleCenter, FontStyle.Bold);
                 Stretch(t.rectTransform, 6, 2, 6, 2); t.name = "Text";
+            }
+            return b;
+        }
+
+        static readonly System.Collections.Generic.Dictionary<string, Texture2D> icons = new System.Collections.Generic.Dictionary<string, Texture2D>();
+        public static Texture2D IconTex(string name)
+        {
+            Texture2D t;
+            if (icons.TryGetValue(name, out t)) return t;
+            var ta = Resources.Load<TextAsset>("Icons/" + name);
+            if (ta != null) { t = new Texture2D(2, 2, TextureFormat.RGBA32, true); t.LoadImage(ta.bytes); t.wrapMode = TextureWrapMode.Clamp; }
+            icons[name] = t;
+            return t;
+        }
+
+        public static RawImage Icon(Transform parent, string name, Color c)
+        {
+            var rt = R(parent, "Icon"); var r = rt.gameObject.AddComponent<RawImage>();
+            r.texture = IconTex(name); r.color = c; r.raycastTarget = false;
+            return r;
+        }
+
+        // altin cerceveli ulke bayragi; SetFlag ile degistirilir
+        public static RawImage Flag(Transform parent, string tag, float w, float h)
+        {
+            var border = Panel(parent, Theme.Accent, false, "Flag"); border.raycastTarget = false;
+            var rt = R(border.transform, "Tex"); Stretch(rt, 3, 3, 3, 3);
+            var img = rt.gameObject.AddComponent<RawImage>(); img.raycastTarget = false;
+            border.rectTransform.sizeDelta = new Vector2(w, h);
+            SetFlag(img, tag);
+            return img;
+        }
+        public static void SetFlag(RawImage img, string tag) { var t = Flags.Get(tag); img.texture = t; img.color = t != null ? Color.white : Color.gray; }
+        public static void PlaceFlag(RawImage img, float ax, float ay, float px, float py, float x, float y, float w, float h) { Place((RectTransform)img.transform.parent, ax, ay, px, py, x, y, w, h); }
+
+        // ikon ustte, yazi altta (mobil buyuk dugme)
+        public static Button IconBtn(Transform parent, string icon, string label, Color c, Action onClick, float iconSize = 52, int fs = 20)
+        {
+            var b = Btn(parent, "", c, onClick);
+            var i = Icon(b.transform, icon, Theme.Text);
+            bool hasText = !string.IsNullOrEmpty(label);
+            Place(i.rectTransform, 0.5f, 0.5f, 0.5f, 0.5f, 0, hasText ? 12 : 0, iconSize, iconSize);
+            if (hasText)
+            {
+                var t = Label(b.transform, label, fs, Theme.Text, TextAnchor.LowerCenter, FontStyle.Bold); Stretch(t.rectTransform, 2, 6, 2, 2); t.name = "Text";
+                t.horizontalOverflow = HorizontalWrapMode.Overflow;
             }
             return b;
         }

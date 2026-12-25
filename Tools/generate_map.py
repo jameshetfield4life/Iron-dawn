@@ -10,13 +10,18 @@ from PIL import Image, ImageDraw
 from scipy import ndimage
 
 SRC, OUT = sys.argv[1], sys.argv[2]
-W_, E_, S_, N_ = -12.0, 60.0, 27.0, 71.0
+W_, E_, S_, N_ = -127.0, 147.0, 22.0, 71.0
 KY = 30.0
 KX = KY * math.cos(math.radians(49))
-WIDTH = int(round((E_ - W_) * KX)); HEIGHT = int(round((N_ - S_) * KY))
+# parcali boylam: ABD - Atlantik(sikisik) - Avrupa(tam olcek) - Orta Asya(sikisik) - Dogu Asya
+LON_K = [-127.0, -65.0, -12.0, 60.0, 100.0, 147.0]
+U_K   = [0.0,     31.0,  45.0, 117.0, 131.0, 163.0]
+def lon2x(lon): return np.interp(lon, LON_K, U_K) * KX
+def x2lon(x): return np.interp(np.asarray(x) / KX, U_K, LON_K)
+WIDTH = int(round(U_K[-1] * KX)); HEIGHT = int(round((N_ - S_) * KY))
 print("raster", WIDTH, HEIGHT)
 
-def px(lon, lat): return ((lon - W_) * KX, (N_ - lat) * KY)
+def px(lon, lat): return (float(lon2x(lon)), (N_ - lat) * KY)
 
 # ---------------- sahiplik (1 Ocak 1939) ----------------
 ISO2TAG = {
@@ -28,8 +33,10 @@ ISO2TAG = {
  'ESP':'SPA','PRT':'POR','BEL':'BEL','LUX':'BEL','NLD':'NED','CHE':'SWI','LIE':'SWI','DNK':'DEN','SWE':'SWE',
  'NOR':'NOR','FIN':'FIN','ALD':'FIN','EST':'EST','LVA':'LAT','LTU':'LIT','RUS':'SOV','UKR':'SOV','BLR':'SOV',
  'GEO':'SOV','ARM':'SOV','AZE':'SOV','KAZ':'SOV','TKM':'SOV','UZB':'SOV','TUR':'TUR','EGY':'EGY','IRQ':'IRQ',
- 'IRN':'IRN','SAU':'SAU'}
-SKIP = {'USA','GRL','FRO','MRT','SAH','VNM'}
+ 'IRN':'IRN','SAU':'SAU',
+ 'USA':'USA','CAN':'CAN','MEX':'MEX','CHN':'CHI','TWN':'JAP','KOR':'JAP','PRK':'JAP','JPN':'JAP','MNG':'MON','KGZ':'SOV','TJK':'SOV',
+ 'IND':'ENG','PAK':'ENG','BGD':'ENG','MMR':'ENG','NPL':'ENG','BTN':'ENG','KAS':'ENG','HKG':'ENG','MAC':'POR','AFG':'AFG','VNM':'FRA','LAO':'FRA','ISL':'DEN','BHS':'ENG'}
+SKIP = {'GRL','FRO','MRT','SAH'}
 def owner_of(a3, nm):
     n = nm.lower()
     if a3 == 'POL':
@@ -45,9 +52,11 @@ def owner_of(a3, nm):
         if 'klaip' in n: return 'GER'
     if a3 == 'RUS' and 'kaliningrad' in n: return 'GER'
     if a3 == 'TUR' and 'hatay' in n: return 'FRA'
+    if a3 == 'CHN' and any(k in n for k in ['heilongjiang','jilin','liaoning']): return 'MAN'
+    if a3 == 'USA' and ('alaska' in n or 'hawaii' in n): return None
     return ISO2TAG.get(a3)
 
-AMIN = {'GER':15000,'TUR':15000,'POL':17000,'ENG':11000,'FRA':30000,'ITA':16000,'SOV':22000,'DEFAULT':20000}
+AMIN = {'USA':200000,'CAN':450000,'MEX':200000,'CHI':200000,'MAN':90000,'JAP':14000,'MON':300000,'AFG':100000,'GER':15000,'TUR':15000,'POL':17000,'ENG':11000,'FRA':30000,'ITA':16000,'SOV':22000,'DEFAULT':20000}
 LOCK = ['hatay','klaip','zakarpat','transcarpat']
 
 data = json.load(open(SRC, encoding='utf-8'))
@@ -110,9 +119,17 @@ for u, v in adjacency(raw):
     if u in groups and v in groups:
         groups[u]['adj'].add(v); groups[v]['adj'].add(u)
 
-def amin(tag): return AMIN.get(tag, AMIN['DEFAULT'])
+FAR = set()
+for i, f in enumerate(feats):
+    xs_ = [c[0] for pl in f['polys'] for c in pl[0]]
+    mx = sum(xs_) / len(xs_)
+    if mx > 60 or mx < -30: FAR.add(i + 1)
+def amin(k):
+    g = groups[k]; a = AMIN.get(g['tag'], AMIN['DEFAULT'])
+    if g['best'][1] in FAR and g['tag'] in ('SOV','ENG'): a = 260000
+    return a
 while True:
-    small = sorted([g for g in groups if not groups[g]['locked'] and groups[g]['area'] < amin(groups[g]['tag'])],
+    small = sorted([g for g in groups if not groups[g]['locked'] and groups[g]['area'] < amin(g)],
                    key=lambda k: groups[k]['area'])
     done = False
     for k in small:
@@ -177,6 +194,16 @@ CITIES = [
  ("Rostov",39.72,47.24,6,""),("Sivastopol",33.52,44.62,5,""),("Minsk",27.56,53.90,7,""),("Smolensk",32.04,54.78,4,""),("Murmansk",33.08,68.97,5,""),("Arhangelsk",40.54,64.54,3,""),
  ("Bakü",49.87,40.41,12,""),("Tiflis",44.79,41.72,6,""),("Erivan",44.51,40.18,3,""),("Grozni",45.69,43.32,4,""),("Voronej",39.20,51.67,4,""),("Kuybişev",50.10,53.20,5,""),
  ("Kazan",49.12,55.79,4,""),("Gorki",44.00,56.33,5,""),("Saratov",46.03,51.53,4,""),("Stalino",37.80,48.00,7,""),("Dnepropetrovsk",35.05,48.46,6,""),("Magnitogorsk",58.98,53.41,5,""),
+ ("Washington",-77.04,38.90,20,"USA"),("New York",-74.00,40.71,25,""),("Chicago",-87.63,41.88,15,""),("Detroit",-83.05,42.33,12,""),("Boston",-71.06,42.36,6,""),
+ ("Pittsburgh",-80.0,40.44,8,""),("Atlanta",-84.39,33.75,5,""),("Miami",-80.19,25.76,4,""),("New Orleans",-90.07,29.95,5,""),("Houston",-95.37,29.76,6,""),("Dallas",-96.8,32.78,4,""),
+ ("Denver",-104.99,39.74,4,""),("Los Angeles",-118.24,34.05,12,""),("San Francisco",-122.42,37.77,10,""),("Seattle",-122.33,47.61,6,""),("St. Louis",-90.2,38.63,5,""),
+ ("Ottawa",-75.70,45.42,10,"CAN"),("Montreal",-73.57,45.50,6,""),("Toronto",-79.38,43.65,6,""),("Vancouver",-123.12,49.28,4,""),("Halifax",-63.57,44.65,4,""),("Meksiko",-105.0,23.2,6,"MEX"),
+ ("Tokyo",139.69,35.69,30,"JAP"),("Osaka",135.50,34.69,15,""),("Nagoya",136.91,35.18,8,""),("Hiroşima",132.46,34.39,5,""),("Nagasaki",129.87,32.75,4,""),("Sapporo",141.35,43.06,4,""),
+ ("Sendai",140.87,38.27,3,""),("Seul",126.98,37.57,8,""),("Pyongyang",125.75,39.02,4,""),("Taipei",121.56,25.03,4,""),("Harbin",126.64,45.75,6,""),("Mukden",123.43,41.80,8,""),
+ ("Hsinking",125.32,43.82,8,"MAN"),("Çongçing",106.55,29.56,20,"CHI"),("Pekin",116.40,39.90,10,""),("Şanghay",121.47,31.23,12,""),("Nanking",118.80,32.06,8,""),("Vuhan",114.30,30.59,8,""),
+ ("Xian",108.94,34.34,6,""),("Chengdu",104.07,30.57,5,""),("Kanton",113.26,23.13,6,""),("Lanzhou",103.83,36.06,3,""),("Urumçi",87.62,43.82,3,""),("Ulan Batur",106.9,47.92,8,"MON"),
+ ("Kabil",69.17,34.53,6,"AFG"),("Delhi",77.21,28.61,10,""),("Kalküta",88.36,22.57,8,""),("Karaçi",67.0,24.86,5,""),("Vladivostok",131.9,43.12,8,""),("Habarovsk",135.08,48.48,4,""),
+ ("İrkutsk",104.3,52.29,4,""),("Novosibirsk",82.9,55.03,6,""),("Omsk",73.37,54.99,4,""),("Taşkent",69.24,41.30,5,""),("Riyad",46.72,24.63,8,"SAU"),
  ("Ufa",55.97,54.74,4,""),("Perm",56.25,58.01,4,""),("Aşkabat",58.38,37.96,3,""),("Kuveyt",47.98,29.37,3,""),("Petrozavodsk",34.35,61.78,3,""),("Tobolsk",59.5,56.5,0,""),
 ]
 def prov_at(lon, lat):
@@ -223,8 +250,14 @@ for u, v in adjacency(expd):
 # ---------------- yukseklik ----------------
 HS = 4; HW = WIDTH // HS; HH = HEIGHT // HS
 gx, gy = np.meshgrid(np.arange(HW), np.arange(HH))
-glon = W_ + (gx * HS + HS / 2) / KX; glat = N_ - (gy * HS + HS / 2) / KY
+glon = x2lon(gx * HS + HS / 2); glat = N_ - (gy * HS + HS / 2) / KY
 RIDGES = [
+ ([(-121,49),(-114,46),(-110,43),(-106,39),(-106,34),(-108,31)],0.85,3.0),([(-121,48),(-122,42),(-119,37),(-117,34)],0.7,1.4),
+ ([(-85,34),(-81,37),(-78,40),(-74,43),(-71,45)],0.45,1.8),([(-105,27),(-101,23)],0.7,2.0),
+ ([(130.5,32.5),(133,34.5),(137,35.8),(139,37),(140.5,39.5),(141,42),(143,43.3)],0.6,0.8),
+ ([(72,36),(76,35),(80,31),(85,28.5),(90,28),(96,28.5)],1.0,3.0),([(70,42),(76,42),(80,43),(88,43),(95,43)],0.8,2.2),
+ ([(84,50),(90,50),(98,52),(106,52),(115,56),(125,62),(135,64)],0.6,3.0),([(98,27),(102,31),(106,34),(111,34)],0.6,2.5),
+ ([(65,34),(70,35.5)],0.8,2.0),([(126,37.5),(129,41)],0.5,1.0),([(132,45),(137,49)],0.45,1.6),
  ([(6.5,44.2),(7,45.5),(8.5,46.2),(10.5,46.5),(12.5,46.8),(14.5,46.6),(16.5,47.2)],1.0,1.3),
  ([(-1.8,43.2),(0,42.7),(3.0,42.4)],0.9,0.6),
  ([(17.5,49.1),(19.5,49.3),(22,49.0),(24.5,48.3),(25.5,47.2),(25.8,46),(24,45.5),(22.5,45.2)],0.8,0.9),
@@ -270,7 +303,7 @@ def terrain_for(p):
     ph = float(H[m].mean()) if m.any() else 0.0
     ys_, xs_ = np.nonzero(ids == p['id'])
     cx = float(xs_.mean()); cy = float(ys_.mean())
-    lon = W_ + cx / KX; lat = N_ - cy / KY
+    lon = float(x2lon(cx)); lat = N_ - cy / KY
     tag = p['tag']
     if ph >= 0.40: return 3, lon, lat
     if ph >= 0.2: return 2, lon, lat
@@ -278,6 +311,8 @@ def terrain_for(p):
     if lat < 34.5 and lon > -10 and tag in ('EGY','SAU','IRQ','ITA','FRA','IRN'): desert = True
     if tag == 'SOV' and lon > 50 and lat < 43: desert = True
     if tag == 'IRN' and lat < 34 and lon > 50: desert = True
+    if tag in ('MON','AFG') or (tag == 'CHI' and lon < 108 and lat > 36): desert = True
+    if tag == 'USA' and -118 < lon < -102 and lat < 40: desert = True
     if tag == 'FRA' and lat < 33 : desert = True
     if desert: return 4, lon, lat
     if (23 <= lon <= 31 and 51.3 <= lat <= 53.2) or (28.5 <= lon <= 29.8 and 44.5 <= lat <= 45.5) or (46.5<=lon<=48 and 30<=lat<=32): return 5, lon, lat
@@ -299,7 +334,77 @@ for p in prov:
     ind = p['vp'] + 0.25 * math.sqrt(p['area'] / 1000.0)
     outp.append(dict(id=p['id'], name=p['name'], tag=p['tag'], cx=int(cx), cy=int(cy), area=int(p['area']), terrain=t,
         coastal=coastal, vp=p['vp'], ind=round(ind, 2), nb=sorted(neighbors[p['id']]), sea=sorted(sea[p['id']]), cities=p['cities']))
-# denizden komsu olmayan ama sea listesi bos olanlari olduguna birak
+SEAS = [
+ ("Kuzey Pasifik",[(-126.5,45)]),("Kaliforniya Açıkları",[(-126,35),(-120,28)]),("Meksika Körfezi",[(-90,26),(-95,24)]),("Karayipler",[(-75,23.5),(-62,24)]),
+ ("ABD Doğu Kıyısı",[(-73,35),(-77,31)]),("New England Açıkları",[(-66,41),(-60,44)]),("Labrador Denizi",[(-55,57),(-62,62)]),("Batı Atlantik",[(-50,36),(-55,27)]),
+ ("Orta Atlantik",[(-35,45),(-38,30)]),("Kuzey Atlantik",[(-35,58),(-25,62)]),("Doğu Atlantik",[(-18,48),(-15,54)]),("Azor Suları",[(-20,33),(-25,26)]),
+ ("İber Açıkları",[(-11,40),(-10.5,34)]),("Biskay Körfezi",[(-6,46)]),("Manş Denizi",[(-2,49.8)]),("Kuzey Denizi",[(3,56),(2,53)]),("İrlanda Denizi",[(-5,53.8),(-9,57)]),
+ ("Norveç Denizi",[(2,65),(-8,66)]),("Barents Denizi",[(35,70.5),(20,70.8)]),("Baltık Denizi",[(19,56),(20,59.5)]),("Kara Denizi",[(70,70.8)]),
+ ("Batı Akdeniz",[(4,39),(7,38)]),("Tiren Denizi",[(12,39.8)]),("Adriyatik",[(15,43)]),("Orta Akdeniz",[(17,35),(15,34)]),("Ege Denizi",[(25,38.5)]),("Doğu Akdeniz",[(29,33.5),(33,33)]),
+ ("Karadeniz",[(34,43.3)]),("Kızıldeniz",[(36.5,25),(38,22.5)]),("Basra Körfezi",[(51,27)]),("Umman Denizi",[(62,23)]),
+ ("Sarı Deniz",[(123,36)]),("Doğu Çin Denizi",[(125,29)]),("Güney Çin Denizi",[(117,22.3)]),("Japon Denizi",[(134,39.5)]),("Ohotsk Denizi",[(145,55),(146,50)]),
+ ("Japonya Güneyi",[(135,30),(142,28)]),("Japonya Doğusu",[(145,37),(146,42)]),("Batı Pasifik",[(146,25)]),
+]
+DS = 3
+water = (ids == 0)[::DS, ::DS].copy()
+lab = np.zeros(water.shape, np.int32)
+for k, (nm_, pts) in enumerate(SEAS):
+    for lon, lat in pts:
+        x, y = px(lon, lat); x = int(min(max(x / DS, 2), water.shape[1] - 3)); y = int(min(max(y / DS, 2), water.shape[0] - 3))
+        sub_ = water[max(0,y-6):y+7, max(0,x-6):x+7]
+        if not sub_.any(): print("seed karada:", nm_); continue
+        yy, xx = np.nonzero(sub_); j = np.argmin((yy - (y - max(0,y-6)))**2 + (xx - (x - max(0,x-6)))**2)
+        lab[max(0,y-6)+yy[j], max(0,x-6)+xx[j]] = k + 1
+foot = ndimage.generate_binary_structure(2, 1); it = 0
+while True:
+    d_ = ndimage.grey_dilation(lab, footprint=foot if it % 2 == 0 else np.ones((3,3), bool))
+    new = (lab == 0) & water & (d_ > 0)
+    if not new.any(): break
+    lab[new] = d_[new]; it += 1
+full = np.repeat(np.repeat(lab, DS, 0), DS, 1)[:HEIGHT, :WIDTH]
+full = np.pad(full, ((0, HEIGHT - full.shape[0]), (0, WIDTH - full.shape[1])), mode='edge')
+# kiyi boslugunu doldur
+dd, (ay, ax) = ndimage.distance_transform_edt(full == 0, return_indices=True)
+full = np.where((full == 0) & (dd <= 6), full[ay, ax], full)
+sea_ids = np.where(ids == 0, full, 0)
+present = [k for k in range(1, len(SEAS) + 1) if (sea_ids == k).sum() > 50]
+smap = np.zeros(len(SEAS) + 1, np.int32)
+for i, k in enumerate(present): smap[k] = NP + 1 + i
+allids = np.where(ids > 0, ids.astype(np.int32), smap[sea_ids])
+extra = {NP + 1 + i: set() for i in range(len(present))}
+coastsea = {p_['id']: set() for p_ in outp}
+for u, v in adjacency(allids):
+    if u <= NP and v > NP: coastsea[u].add(v); extra[v].add(u)
+    elif v <= NP and u > NP: coastsea[v].add(u); extra[u].add(v)
+    elif u > NP and v > NP: extra[u].add(v); extra[v].add(u)
+def link(a, b):
+    i = [s_[0] for s_ in SEAS].index(a) + 1; j = [s_[0] for s_ in SEAS].index(b) + 1
+    u, v = int(smap[i]), int(smap[j])
+    if u and v: extra[u].add(v); extra[v].add(u)
+for a, b in [("Karadeniz","Ege Denizi"),("Baltık Denizi","Kuzey Denizi"),("İber Açıkları","Batı Akdeniz"),("Doğu Akdeniz","Kızıldeniz"),("Kızıldeniz","Umman Denizi"),
+             ("Basra Körfezi","Umman Denizi"),("Meksika Körfezi","Karayipler"),("Sarı Deniz","Doğu Çin Denizi"),("Japon Denizi","Doğu Çin Denizi"),("Japon Denizi","Japonya Doğusu"),
+             ("Güney Çin Denizi","Doğu Çin Denizi")]:
+    link(a, b)
+# dar bogazlar disinda deniz uzeri dogrudan gecis yok
+R2 = 7
+d3, (qy, qx) = ndimage.distance_transform_edt(~landmask, return_indices=True)
+exp2 = np.where(d3 <= R2, ids[qy, qx], 0).astype(np.int32)
+narrow = {i: set() for i in range(1, NP + 1)}
+for u, v in adjacency(exp2):
+    if (u, v) in land_adj or cm.get(u) == cm.get(v): continue
+    narrow[u].add(v); narrow[v].add(u)
+for p_ in outp:
+    p_['sea'] = sorted(narrow[p_['id']])
+    p_['nb'] = sorted(set(p_['nb']) | coastsea[p_['id']])
+    p_['coastal'] = len(coastsea[p_['id']]) > 0
+for i, k in enumerate(present):
+    nid = NP + 1 + i
+    m = np.argwhere(allids == nid); cen = np.median(m, axis=0)
+    j = np.argmin(((m - cen) ** 2).sum(axis=1)); cy, cx = m[j]
+    outp.append(dict(id=nid, name=SEAS[k-1][0], tag="", cx=int(cx), cy=int(cy), area=int(len(m)), terrain=7, coastal=False, vp=0, ind=0,
+        nb=sorted(extra[nid]), sea=[], cities=[]))
+ids = allids.astype(np.uint16)
+print("deniz bolgesi:", len(present), "eksik:", [SEAS[k-1][0] for k in range(1,len(SEAS)+1) if k not in present])
 
 # ---------------- cikti ----------------
 import os
@@ -324,7 +429,8 @@ print("provinces:", NP, "runs:", len(rl), "capitals:", len(capitals))
 # onizleme
 rngc = np.random.RandomState(3)
 tagcol = {}
-pal = np.zeros((NP + 1, 3), dtype=np.uint8); pal[0] = (40, 90, 140)
+pal = np.zeros((len(outp) + 1, 3), dtype=np.uint8); pal[0] = (40, 90, 140)
+for i_ in range(NP + 1, len(outp) + 1): pal[i_] = (30 + (i_*23)%40, 70 + (i_*37)%50, 130 + (i_*17)%60)
 for p in prov:
     if p['tag'] not in tagcol: tagcol[p['tag']] = rngc.randint(60, 230, 3)
     pal[p['id']] = tagcol[p['tag']]

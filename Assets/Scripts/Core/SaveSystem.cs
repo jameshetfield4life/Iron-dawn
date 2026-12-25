@@ -26,7 +26,7 @@ namespace IronDawn
 
     public static class SaveSystem
     {
-        static string PathFile { get { return Path.Combine(Application.persistentDataPath, "irondawn_save.json"); } }
+        static string PathFile { get { return Path.Combine(Application.persistentDataPath, "irondawn_save2.json"); } }
         public static bool HasSave() { try { return File.Exists(PathFile); } catch { return false; } }
 
         public static void Save()
@@ -88,7 +88,7 @@ namespace IronDawn
                     c.alive = cs.alive; c.pp = cs.pp; c.stability = cs.stability; c.warSupport = cs.warSupport; c.manpower = cs.manpower; c.ideology = (Ideology)cs.ideology; c.capital = cs.capital;
                     c.faction = string.IsNullOrEmpty(cs.faction) ? null : cs.faction; c.curFocus = string.IsNullOrEmpty(cs.curFocus) ? null : cs.curFocus; c.focusProg = cs.focusProg;
                     c.atWar = new HashSet<string>(cs.atWar ?? new string[0]); c.guarantees = new HashSet<string>(cs.guarantees ?? new string[0]); c.flags = new HashSet<string>(cs.flags ?? new string[0]);
-                    c.doneFocus = new List<string>(cs.doneFocus ?? new string[0]); c.pool = cs.pool != null && cs.pool.Length == 3 ? cs.pool : new int[3];
+                    c.doneFocus = new List<string>(cs.doneFocus ?? new string[0]); c.pool = cs.pool != null && cs.pool.Length == 4 ? cs.pool : new int[4];
                     c.mods.Clear(); if (cs.modKeys != null) for (int i = 0; i < cs.modKeys.Length; i++) c.mods[cs.modKeys[i]] = cs.modVals[i];
                     c.cooldowns.Clear(); if (cs.cdKeys != null) for (int i = 0; i < cs.cdKeys.Length; i++) c.cooldowns[cs.cdKeys[i]] = cs.cdVals[i];
                     c.lines.Clear(); if (cs.lineType != null) for (int i = 0; i < cs.lineType.Length; i++) c.lines.Add(new ProductionLine { type = (UnitType)cs.lineType[i], factories = cs.lineFac[i], progress = cs.lineProg[i] });

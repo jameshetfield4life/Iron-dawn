@@ -37,6 +37,7 @@ namespace IronDawn
             Screen.autorotateToLandscapeLeft = true; Screen.autorotateToLandscapeRight = true;
             Screen.autorotateToPortrait = false; Screen.autorotateToPortraitUpsideDown = false;
 
+            Sfx.Init();
             Game.NewGame("GER");
             Game.inGame = false;
 
@@ -53,6 +54,7 @@ namespace IronDawn
             Selection.Changed += () => map.SetSelected(Selection.province);
             Game.OnPopupEvent += (e, c) => ui.eventPopup.Enqueue(e, c);
             Game.OnCountryDied += OnDied;
+            Game.OnBattle += id => { if (Game.inGame && cam.dist < 55f && (Game.provs[id].pos - cam.cam.transform.position).magnitude < cam.dist * 1.4f) Sfx.Play("battle", 0.35f, 1.4f); };
             ui.main.Show();
         }
 
@@ -121,7 +123,7 @@ namespace IronDawn
         {
             string err = Sim.OrderMove(Selection.units, prov);
             if (err != null) HUD.I.Toast(err, 2);
-            else { Selection.Fire(); }
+            else { Sfx.Play("move", 0.8f); Selection.Fire(); }
         }
 
         // ---------- dongu ----------

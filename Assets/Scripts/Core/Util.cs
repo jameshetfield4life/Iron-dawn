@@ -5,8 +5,8 @@ using UnityEngine;
 namespace IronDawn
 {
     public enum Ideology { Democracy, Fascism, Communism, Neutral }
-    public enum Terrain { Plains, Forest, Hills, Mountain, Desert, Marsh, Urban }
-    public enum UnitType { Infantry, Armor, Air }
+    public enum Terrain { Plains, Forest, Hills, Mountain, Desert, Marsh, Urban, Sea }
+    public enum UnitType { Infantry, Armor, Air, Navy }
     public enum FocusCat { Industry, Army, Politics, Diplomacy }
 
     public static class U
@@ -53,6 +53,7 @@ namespace IronDawn
                 case Terrain.Mountain: return "Dağlık";
                 case Terrain.Desert: return "Çöl";
                 case Terrain.Marsh: return "Bataklık";
+                case Terrain.Sea: return "Deniz";
                 default: return "Şehir";
             }
         }
@@ -63,13 +64,14 @@ namespace IronDawn
             {
                 case UnitType.Infantry: return "Piyade Tümeni";
                 case UnitType.Armor: return "Zırhlı Tümen";
+                case UnitType.Navy: return "Donanma Filosu";
                 default: return "Hava Filosu";
             }
         }
 
         public static string UnitShort(UnitType t)
         {
-            switch (t) { case UnitType.Infantry: return "P"; case UnitType.Armor: return "Z"; default: return "H"; }
+            switch (t) { case UnitType.Infantry: return "P"; case UnitType.Armor: return "Z"; case UnitType.Navy: return "D"; default: return "H"; }
         }
 
         public static string Num(float v)

@@ -164,9 +164,15 @@ namespace IronDawn
             int n; Game.unitCounter.TryGetValue(key, out n); n++; Game.unitCounter[key] = n;
             var d = new Division { id = Game.nextDivId++, owner = tag, type = t, prov = prov };
             d.org = d.MaxOrg;
-            d.name = n + ". " + (t == UnitType.Infantry ? "Piyade Tümeni" : (t == UnitType.Armor ? "Zırhlı Tümen" : "Hava Filosu"));
+            d.name = n + ". " + U.UnitName(t);
             Game.divisions.Add(d);
             return d;
+        }
+
+        public static int SeaNext(int prov)
+        {
+            foreach (int n in Game.provs[prov].nb) if (Game.provs[n].IsSea) return n;
+            return 0;
         }
 
         public static bool Deploy(Country c, UnitType t, int prov, out string err)
@@ -176,6 +182,12 @@ namespace IronDawn
             if (p.owner != c.tag || p.controller != c.tag) { err = "Birlikler yalnızca kendi kontrol ettiğiniz eyalete konuşlandırılabilir."; return false; }
             if (c.pool[(int)t] <= 0) { err = "Hazır " + U.UnitName(t) + " yok."; return false; }
             if (c.manpower < 10f) { err = "Yetersiz insan gücü (10K gerekli)."; return false; }
+            if (t == UnitType.Navy)
+            {
+                int sea = SeaNext(prov);
+                if (sea == 0) { err = "Filo yalnızca kıyı eyaletinden denize indirilebilir."; return false; }
+                prov = sea;
+            }
             c.pool[(int)t]--; c.manpower -= 10f;
             NewDivision(c.tag, t, prov);
             Game.RaiseDivisions();
@@ -187,6 +199,8 @@ namespace IronDawn
             int ok = 0; string err = null;
             foreach (var d in divs)
             {
+                if (d.type == UnitType.Navy && !Game.provs[target].IsSea) { err = "Donanma yalnızca deniz bölgelerine gidebilir."; continue; }
+                if (d.type == UnitType.Air && Game.provs[target].IsSea) { err = "Hava filoları denizde üslenemez."; continue; }
                 if (d.fighting) { err = "Savaştaki birliklere emir verilemez."; continue; }
                 if (d.prov == target) { d.path.Clear(); d.prog = 0; ok++; continue; }
                 var path = Pathfinder.Find(d.owner, d.prov, target, d.type);
@@ -219,8 +233,10 @@ namespace IronDawn
                 if (!Pathfinder.CanEnter(d.owner, nxt, air) || (air && Game.AtWar(d.owner, nxt.controller))) { d.path.Clear(); d.prog = 0; continue; }
                 bool sea = Pathfinder.IsSeaStep(d.prov, d.path[0]);
                 float dist = Mathf.Max(8f, Pathfinder.EdgeCost(cur, nxt, sea));
-                if (air) dist = Mathf.Max(8f, Pathfinder.Dist(cur, nxt));
-                float spd = d.SpeedPx * (1f + Game.C(d.owner).Mod("army_speed")) * (0.5f + 0.5f * d.org / d.MaxOrg);
+                if (air || d.type == UnitType.Navy) dist = Mathf.Max(8f, Pathfinder.Dist(cur, nxt));
+                float baseSpd = d.SpeedPx;
+                if (!air && d.type != UnitType.Navy && (nxt.IsSea || cur.IsSea)) baseSpd = 34f;
+                float spd = baseSpd * (1f + Game.C(d.owner).Mod("army_speed")) * (0.5f + 0.5f * d.org / d.MaxOrg);
                 d.prog += spd / dist;
                 if (d.prog >= 1f)
                 {
@@ -233,6 +249,7 @@ namespace IronDawn
         static void Enter(Division d, Province nxt)
         {
             d.prov = nxt.id; if (d.path.Count > 0 && d.path[0] == nxt.id) d.path.RemoveAt(0);
+            if (nxt.IsSea) { d.prog = 0; d.fighting = false; return; }
             d.prog = 0; d.fighting = false;
             if (d.type != UnitType.Air)
             {
@@ -330,12 +347,12 @@ namespace IronDawn
             foreach (var a in used)
             {
                 var c = Game.C(a.owner);
-                pa += a.Atk * (0.5f + 0.5f * a.org / a.MaxOrg) * (a.strength / 100f) * (1f + c.Mod("army_attack")) * TerrainAtk(prov.terrain, a.type) * (a.seaMove ? 0.6f : 1f);
+                pa += a.Atk * (0.5f + 0.5f * a.org / a.MaxOrg) * (a.strength / 100f) * (1f + c.Mod("army_attack")) * TerrainAtk(prov.terrain, a.type) * (c.ai && a.owner == "GER" && Game.date.Year < 1942 ? 1.4f : 1f) * (a.seaMove && a.type != UnitType.Navy ? (prov.IsSea ? 0.2f : 0.6f) : 1f);
             }
             foreach (var d in defUsed)
             {
                 var c = Game.C(d.owner);
-                pd += d.Def * (0.5f + 0.5f * d.org / d.MaxOrg) * (d.strength / 100f) * (1f + c.Mod("army_defense")) * TerrainDef(prov.terrain);
+                pd += d.Def * (0.5f + 0.5f * d.org / d.MaxOrg) * (d.strength / 100f) * (1f + c.Mod("army_defense")) * (c.ai && d.owner == "GER" && Game.date.Year < 1942 ? 1.3f : 1f) * (c.ai && d.owner == "FRA" && Game.date.Year == 1940 ? 0.75f : 1f) * (prov.owner == d.owner && d.owner == "CHI" ? 1.9f : (prov.owner == d.owner && d.owner == "SOV" && Game.date.Year >= 1941 ? 1.35f : 1f)) * TerrainDef(prov.terrain) * (prov.IsSea && d.type != UnitType.Navy ? 0.3f : 1f);
             }
             pa *= AirBonus(attOwners, t, attProvs);
             pd *= AirBonus(defOwners, t, null);
@@ -381,12 +398,13 @@ namespace IronDawn
             {
                 var q = Game.provs[n];
                 if (!Pathfinder.CanEnter(d.owner, q, false)) continue;
+                if (d.type == UnitType.Navy && !q.IsSea) continue;
                 if (Game.AtWar(d.owner, q.controller)) continue;
                 if (HasEnemyGround(d.owner, n)) continue;
                 float dd = Pathfinder.Dist(q, Game.provs[fromEnemyProv]);
                 if (dd > bestD) { bestD = dd; best = n; }
             }
-            if (best < 0) { d.strength -= 30f; d.org = 8f; return; }
+            if (best < 0) { d.strength -= d.type == UnitType.Navy ? 15f : 30f; d.org = 8f; return; }
             d.prov = best; d.path.Clear(); d.prog = 0; d.fighting = false; d.org = 10f; d.cooldown = 3; d.strength -= 2f;
         }
 
@@ -425,6 +443,12 @@ namespace IronDawn
             if (n > bestN) { bestN = n; bestP = prov; }
         }
 
+        static bool NearOwnCoast(Division d)
+        {
+            foreach (int n in Game.provs[d.prov].nb) if (Game.provs[n].controller == d.owner) return true;
+            return false;
+        }
+
         static void Recover()
         {
             for (int i = 0; i < Game.divisions.Count; i++)
@@ -433,7 +457,7 @@ namespace IronDawn
                 if (d.fighting) continue;
                 if (d.org < d.MaxOrg) d.org = Mathf.Min(d.MaxOrg, d.org + 1.3f);
                 var p = Game.provs[d.prov];
-                if (d.strength < 100f && p.controller == d.owner && d.path.Count == 0 && !(d.type == UnitType.Air && d.org < 12f))
+                if (d.strength < 100f && (p.controller == d.owner || d.type == UnitType.Navy && NearOwnCoast(d)) && d.path.Count == 0 && !(d.type == UnitType.Air && d.org < 12f))
                     d.strength = Mathf.Min(100f, d.strength + 0.3f);
             }
         }
@@ -504,7 +528,7 @@ namespace IronDawn
             {
                 var d = Game.divisions[i];
                 var p = Game.provs[d.prov];
-                if (Pathfinder.CanEnter(d.owner, p, false)) continue;
+                if (p.IsSea || Pathfinder.CanEnter(d.owner, p, false)) continue;
                 var path = Pathfinder.Nearest(d.owner, d.prov, q => q.owner == d.owner || Game.Allied(d.owner, q.owner), 99999f, UnitType.Air);
                 if (path != null && path.Count > 0) d.prov = path[path.Count - 1];
                 d.path.Clear(); d.prog = 0; d.fighting = false;
@@ -652,7 +676,10 @@ namespace IronDawn
             var cap = Game.provs[c.capital];
             bool capLost = cap.controller != c.tag && Game.AtWar(c.tag, cap.controller);
             float frac = lost / total;
-            if ((capLost && frac >= 0.4f) || frac >= 0.8f) Capitulate(c);
+            // genis ulkeler derinlige cekilerek direnir
+            bool deep = c.tag == "CHI" || c.tag == "SOV" || c.tag == "USA";
+            if (c.tag == "CHI" && Game.date.Year < 1943) return;
+            if (deep ? frac >= (c.tag == "CHI" ? 0.95f : 0.82f) : ((capLost && frac >= 0.4f) || frac >= 0.8f)) Capitulate(c);
         }
 
         public static void Capitulate(Country c)

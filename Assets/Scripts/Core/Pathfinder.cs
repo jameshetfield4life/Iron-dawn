@@ -32,11 +32,14 @@ namespace IronDawn
         public static float EdgeCost(Province a, Province b, bool sea)
         {
             float d = Dist(a, b) * TerrainCost(b.terrain);
+            if (b.IsSea) d *= 0.45f;          // gemiyle nakliye karadan hizli
+            if (b.IsSea && !a.IsSea) d += 90f; // yukleme
             return sea ? d + 70f : d;
         }
 
         public static bool CanEnter(string tag, Province p, bool air)
         {
+            if (p.IsSea) return true;
             if (p.owner == tag || p.controller == tag) return true;
             if (Game.Allied(tag, p.owner) || Game.Allied(tag, p.controller)) return true;
             if (air) return false;
@@ -55,6 +58,7 @@ namespace IronDawn
         {
             Prep();
             bool air = type == UnitType.Air;
+            bool navy = type == UnitType.Navy;
             var heap = new List<KeyValuePair<float, int>>();
             dist[from] = 0; Push(heap, 0f, from);
             int found = -1;
@@ -65,8 +69,8 @@ namespace IronDawn
                 if (u != from && ((goal == null && u == to) || (goal != null && goal(Game.provs[u])))) { found = u; break; }
                 if (dist[u] > maxCost) break;
                 var pu = Game.provs[u];
-                for (int k = 0; k < pu.nb.Length; k++) Relax(tag, pu, pu.nb[k], u, false, air, heap);
-                if (pu.coastal)
+                for (int k = 0; k < pu.nb.Length; k++) { if (navy && !Game.provs[pu.nb[k]].IsSea) continue; Relax(tag, pu, pu.nb[k], u, false, air, heap); }
+                if (pu.coastal && !navy)
                     for (int k = 0; k < pu.sea.Length; k++) Relax(tag, pu, pu.sea[k], u, true, air, heap);
             }
             if (found < 0) return null;
@@ -80,8 +84,7 @@ namespace IronDawn
         {
             if (done[v]) return;
             var pv = Game.provs[v];
-            if (sea && !pv.coastal) return;
-            if (!CanEnter(tag, pv, air)) return;
+                        if (!CanEnter(tag, pv, air)) return;
             float nd = dist[u] + EdgeCost(pu, pv, sea);
             if (nd < dist[v]) { dist[v] = nd; prev[v] = u; Push(heap, nd, v); }
         }
@@ -99,7 +102,7 @@ namespace IronDawn
 
         public static bool IsSeaStep(int a, int b)
         {
-            var pa = Game.provs[a]; foreach (int n in pa.nb) if (n == b) return false; return true;
+            var pa = Game.provs[a]; if (pa.IsSea) return true; foreach (int n in pa.nb) if (n == b) return false; return true;
         }
 
         // basit ikili yigin

@@ -31,7 +31,6 @@ namespace IronDawn
             cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.05f, 0.07f, 0.1f);
             cam.nearClipPlane = 0.5f; cam.farClipPlane = 400f; cam.fieldOfView = 40f;
             go.tag = "MainCamera";
-            go.AddComponent<AudioListener>();
             go.transform.SetParent(transform, false);
             goalTarget = target; goalDist = dist;
             Apply(true);

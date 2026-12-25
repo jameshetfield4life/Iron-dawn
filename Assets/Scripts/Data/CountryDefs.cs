@@ -10,7 +10,7 @@ namespace IronDawn
         public bool major;
         public int civ, mil;
         public float manpower, mpGain, pp, stab, ws;
-        public int inf, arm, air;
+        public int inf, arm, air, nav;
         public string tree = "GEN";
         public string[] rivals = new string[0];
         public bool aggressive;
@@ -68,7 +68,19 @@ namespace IronDawn
             Add("IRQ", "Irak", "Iraklı", "Kral Gazi", "#3f4fb0", Ideology.Neutral, false, 3, 1, 200, 0.9f, 7, 0, 0, 0.5f, 0.3f, R("ENG", "TUR", "IRN"));
             Add("IRN", "İran", "İranlı", "Rıza Şah Pehlevi", "#4b9a5a", Ideology.Neutral, false, 4, 2, 400, 1.3f, 12, 0, 0, 0.6f, 0.3f, R("SOV", "ENG", "IRQ"));
             Add("SAU", "Suudi Arabistan", "Suudi", "Kral Abdülaziz", "#8f7a3a", Ideology.Neutral, false, 1, 0, 100, 0.6f, 5, 0, 0, 0.6f, 0.2f, R("IRQ"));
+            Add("USA", "Amerika Birleşik Devletleri", "Amerikan", "Franklin D. Roosevelt", "#3d5fa8", Ideology.Democracy, true, 50, 18, 2000, 6.0f, 12, 2, 4, 0.75f, 0.15f, R("JAP", "GER"));
+            Add("JAP", "Japonya", "Japon", "İmparator Hirohito", "#d8d0c0", Ideology.Fascism, true, 18, 16, 1300, 3.5f, 30, 2, 6, 0.70f, 0.60f, R("CHI", "USA", "ENG", "SOV"), true);
+            Add("CHI", "Çin", "Çinli", "Çan Kay-şek", "#c9a227", Ideology.Neutral, false, 8, 5, 3000, 6.0f, 32, 0, 0, 0.50f, 0.60f, R("JAP", "MAN"));
+            Add("MAN", "Mançukuo", "Mançurya", "Puyi", "#8a5a9a", Ideology.Fascism, false, 3, 2, 300, 1.0f, 6, 0, 0, 0.45f, 0.20f, R("CHI", "SOV", "MON"));
+            Add("MON", "Moğolistan", "Moğol", "Horloogiyn Çoybalsan", "#a0523d", Ideology.Communism, false, 1, 1, 80, 0.4f, 4, 0, 0, 0.60f, 0.30f, R("MAN"));
+            Add("CAN", "Kanada", "Kanadalı", "Mackenzie King", "#c4707a", Ideology.Democracy, false, 10, 4, 350, 1.4f, 5, 0, 1, 0.80f, 0.20f, R("GER"));
+            Add("MEX", "Meksika", "Meksikalı", "Lázaro Cárdenas", "#2f7d4f", Ideology.Neutral, false, 4, 1, 400, 1.4f, 6, 0, 0, 0.60f, 0.15f, R());
+            Add("AFG", "Afganistan", "Afgan", "Muhammed Zahir Şah", "#6d8a8a", Ideology.Neutral, false, 1, 1, 150, 0.7f, 5, 0, 0, 0.55f, 0.30f, R());
+            Navy("GER", 6); Navy("ENG", 16); Navy("USA", 14); Navy("JAP", 14); Navy("ITA", 7); Navy("FRA", 8); Navy("SOV", 4); Navy("TUR", 2);
+            Navy("SPA", 2); Navy("GRE", 2); Navy("NED", 2); Navy("SWE", 2); Navy("NOR", 1); Navy("DEN", 1); Navy("POL", 1); Navy("CAN", 2); Navy("POR", 1); Navy("ROM", 1); Navy("YUG", 1); Navy("CHI", 1);
         }
+
+        static void Navy(string tag, int n) { Get(tag).nav = n; }
 
         public static CountryDef Get(string tag) { return All.Find(d => d.tag == tag); }
     }

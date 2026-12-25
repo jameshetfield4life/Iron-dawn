@@ -25,6 +25,7 @@ namespace IronDawn
         public int civ, mil;
         public List<CityInfo> cities = new List<CityInfo>();
         public bool Occupied { get { return controller != owner; } }
+        public bool IsSea { get { return terrain == Terrain.Sea; } }
     }
 
     public class ProductionLine
@@ -34,7 +35,7 @@ namespace IronDawn
         public float progress;
         public static float Cost(UnitType t)
         {
-            switch (t) { case UnitType.Infantry: return 700f; case UnitType.Armor: return 1500f; default: return 1100f; }
+            switch (t) { case UnitType.Infantry: return 700f; case UnitType.Armor: return 1500f; case UnitType.Navy: return 2400f; default: return 1100f; }
         }
     }
 
@@ -71,10 +72,10 @@ namespace IronDawn
         public float cooldown;
         public bool selected;
 
-        public float MaxOrg { get { return type == UnitType.Infantry ? 60f : (type == UnitType.Armor ? 45f : 50f); } }
-        public float Atk { get { return type == UnitType.Infantry ? 11f : (type == UnitType.Armor ? 28f : 16f); } }
-        public float Def { get { return type == UnitType.Infantry ? 17f : (type == UnitType.Armor ? 13f : 7f); } }
-        public float SpeedPx { get { return type == UnitType.Infantry ? 12f : (type == UnitType.Armor ? 24f : 70f); } }
+        public float MaxOrg { get { return type == UnitType.Infantry ? 60f : (type == UnitType.Armor ? 45f : (type == UnitType.Navy ? 70f : 50f)); } }
+        public float Atk { get { return type == UnitType.Infantry ? 11f : (type == UnitType.Armor ? 28f : (type == UnitType.Navy ? 26f : 16f)); } }
+        public float Def { get { return type == UnitType.Infantry ? 17f : (type == UnitType.Armor ? 13f : (type == UnitType.Navy ? 24f : 7f)); } }
+        public float SpeedPx { get { return type == UnitType.Infantry ? 12f : (type == UnitType.Armor ? 24f : (type == UnitType.Navy ? 55f : 70f)); } }
     }
 
     public class Country
@@ -107,7 +108,7 @@ namespace IronDawn
         public float focusProg;
 
         public List<ProductionLine> lines = new List<ProductionLine>();
-        public int[] pool = new int[3];
+        public int[] pool = new int[4];
         public List<Construction> build = new List<Construction>();
 
         public bool Has(string flag) { return flags.Contains(flag); }
