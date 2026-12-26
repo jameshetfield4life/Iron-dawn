@@ -110,6 +110,7 @@ namespace IronDawn
         void HandleTap(Vector2 pos)
         {
             if (!Game.inGame || modal) return;
+            if (HUD.I != null && HUD.I.TryTapCounter(pos)) return;
             Vector3 hit;
             if (!MapRenderer.Raycast(cam.cam, pos, out hit)) return;
             int id = MapData.ProvinceAtWorld(hit);

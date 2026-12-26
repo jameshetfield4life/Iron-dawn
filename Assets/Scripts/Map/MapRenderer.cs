@@ -123,7 +123,7 @@ namespace IronDawn
         // harita parcalari: ekranda gorunmeyenler cizilmez
         void BuildChunks(int W, int H)
         {
-            const int step = 6, cells = 64;
+            const int step = 7, cells = 64;
             int nx = (W + step - 1) / step + 1, nz = (H + step - 1) / step + 1;
             var hs = new float[nx * nz];
             for (int iz = 0; iz < nz; iz++)
@@ -228,7 +228,12 @@ namespace IronDawn
 
         void LateUpdate()
         {
-            if (cityGo != null && MapCamera.I != null) cityGo.SetActive(MapCamera.I.dist < 90f);
+            if (MapCamera.I != null)
+            {
+                // uzakta harita duzlesir (2D), sehir modelleri gizlenir
+                if (cityGo != null) cityGo.SetActive(MapCamera.I.dist < 45f);
+                if (mat != null) mat.SetFloat("_Flat", Mathf.InverseLerp(28f, 55f, MapCamera.I.dist));
+            }
             if (dirty) RefreshAll();
         }
 

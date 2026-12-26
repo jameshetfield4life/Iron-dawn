@@ -87,7 +87,7 @@ namespace IronDawn
             bSfx = UIKit.IconBtn(col.transform, "sound", "Ses: Açık", Theme.Btn, () => { Sfx.ToggleSound(); if (DevTools.SoundTap()) Sfx.ToggleSound(); Refresh(); }, 46); UIKit.Place((RectTransform)bSfx.transform, 0.5f, 1, 0.5f, 1, -158, -558, 304, 112);
             bMus = UIKit.IconBtn(col.transform, "music", "Müzik: Açık", Theme.Btn, () => { Sfx.ToggleMusic(); Refresh(); }, 46); UIKit.Place((RectTransform)bMus.transform, 0.5f, 1, 0.5f, 1, 158, -558, 304, 112);
             var b3 = UIKit.Btn(col.transform, "Çıkış", Theme.BtnDanger, () => Application.Quit(), 30); UIKit.Place((RectTransform)b3.transform, 0.5f, 1, 0.5f, 1, 0, -686, 620, 80);
-            var v = UIKit.Label(col.transform, "v0.3.0  ·  Tüm dünya  ·  8 özel odak ağacı", 19, Theme.TextDim, TextAnchor.MiddleCenter); UIKit.Place(v.rectTransform, 0.5f, 0, 0.5f, 0, 0, 14, 740, 30);
+            var v = UIKit.Label(col.transform, "v0.3.1  ·  Tüm dünya  ·  8 özel odak ağacı", 19, Theme.TextDim, TextAnchor.MiddleCenter); UIKit.Place(v.rectTransform, 0.5f, 0, 0.5f, 0, 0, 14, 740, 30);
         }
 
         public override void Refresh()

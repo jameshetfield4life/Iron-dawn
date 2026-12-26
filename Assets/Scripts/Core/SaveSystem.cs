@@ -19,14 +19,14 @@ namespace IronDawn
     [Serializable] public class FactionSave { public string id, name, leader; public string[] members; }
     [Serializable] public class SaveData
     {
-        public int version = 2; public bool alternate; public string player; public long dateTicks; public int nextDiv;
+        public int version = 3; public bool alternate; public string player; public long dateTicks; public int nextDiv;
         public CountrySave[] countries; public DivSave[] divs; public ProvSave[] provs; public FactionSave[] factions;
         public string[] fired, scripts, ucKeys; public int[] ucVals;
     }
 
     public static class SaveSystem
     {
-        static string PathFile { get { return Path.Combine(Application.persistentDataPath, "irondawn_save3.json"); } }
+        static string PathFile { get { return Path.Combine(Application.persistentDataPath, "irondawn_save4.json"); } }
         public static bool HasSave() { try { return File.Exists(PathFile); } catch { return false; } }
 
         public static void Save()
@@ -80,7 +80,7 @@ namespace IronDawn
             {
                 if (!File.Exists(PathFile)) return false;
                 var s = JsonUtility.FromJson<SaveData>(File.ReadAllText(PathFile));
-                if (s.version != 2) return false; // eski harita kayitlari uyumsuz
+                if (s.version != 3) return false; // eski harita kayitlari uyumsuz
                 Game.NewGame(s.player, !s.alternate);
                 Game.divisions.Clear();
                 Game.date = new DateTime(s.dateTicks); Game.nextDivId = s.nextDiv;

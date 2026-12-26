@@ -324,81 +324,78 @@ namespace IronDawn
         void LayoutToasts() { for (int i = 0; i < toasts.Count; i++) toasts[i].Key.anchoredPosition = new Vector2(0, -i * 48); }
 
         // ------------------ bayraklar ve etiketler ------------------
+        class Stack { public int key, pri, prov; public string owner; public List<Division> units; public Vector2 at; }
+        List<FlagWidget> shown = new List<FlagWidget>();
+        Dictionary<string, int> ownerIdx = new Dictionary<string, int>();
+        const float CW = 84f, CH = 36f;
+
         void LateUpdate()
         {
             if (!Game.inGame || MapCamera.I == null || !hudRoot.activeSelf) return;
             var cam = MapCamera.I.cam;
             float sf = flagCanvas.scaleFactor;
-            // sayaclar: yakinda eyalet basina, orta uzaklikta bolge kumesi, uzakta gizli
             float dist = MapCamera.I.dist;
-            if (countLevel == 0 && dist > 46f) countLevel = 1;
-            else if (countLevel == 1 && dist < 42f) countLevel = 0;
-            else if (countLevel == 1 && dist > 92f) countLevel = 2;
-            else if (countLevel == 2 && dist < 86f) countLevel = 1;
-            var groups = new Dictionary<long, List<Division>>();
+            var byProv = new Dictionary<int, Stack>();
             foreach (var d in Game.divisions)
             {
-                // cok uzakta yalnizca secili birlikler
-                if (countLevel == 2 && !d.selected) continue;
+                // tarafsiz ulkelerin birlikleri yalnizca cok yakinda gorunur
+                bool mine = d.owner == Game.playerTag;
+                if (!mine && !d.selected && dist >= 26f && !Game.Allied(Game.playerTag, d.owner) && !Game.AtWar(Game.playerTag, d.owner)) continue;
                 int owner; if (!ownerIdx.TryGetValue(d.owner, out owner)) { owner = Game.countries.FindIndex(c => c.tag == d.owner); ownerIdx[d.owner] = owner; }
-                long cell = d.prov;
-                if (countLevel == 1)
-                {
-                    var wp = Game.provs[d.prov].pos;
-                    cell = 100000L + (Mathf.FloorToInt(wp.x / 7f) + 500) * 1000L + Mathf.FloorToInt(wp.z / 7f) + 500;
-                }
-                long k = cell * 256L + owner;
-                List<Division> l; if (!groups.TryGetValue(k, out l)) { l = new List<Division>(); groups[k] = l; }
-                l.Add(d);
+                int key = d.prov * 256 + owner;
+                Stack st; if (!byProv.TryGetValue(key, out st)) { st = new Stack { key = key, prov = d.prov, owner = d.owner, units = new List<Division>() }; byProv[key] = st; }
+                st.units.Add(d);
             }
-            int used = 0;
+            var order = new List<Stack>(byProv.Values);
+            foreach (var st in order) st.pri = Priority(st.units);
             // sira her karede ayni olmali; aksi halde sayaclar titrer
-            var order = new List<KeyValuePair<long, List<Division>>>(groups);
-            order.Sort((x, y) => { int c = Priority(y.Value).CompareTo(Priority(x.Value)); return c != 0 ? c : x.Key.CompareTo(y.Key); });
-            var placed = new List<Vector2>();
-            foreach (var kv in order)
+            order.Sort((x, y) => x.pri != y.pri ? y.pri.CompareTo(x.pri) : x.key.CompareTo(y.key));
+            // ekranda yakin duran ayni ulke yiginlari tek sayacta toplanir
+            float mx = dist < 22f ? 0f : dist < 120f ? 130f : 210f, my = mx * 0.6f;
+            var clusters = new List<Stack>();
+            foreach (var st in order)
             {
-                var l = kv.Value;
-                var d0 = l[0];
-                Vector3 anchor;
-                if (countLevel == 1)
+                Vector3 sp = cam.WorldToScreenPoint(Game.provs[st.prov].pos);
+                if (sp.z < 0 || sp.x < -150 || sp.y < -150 || sp.x > Screen.width + 150 || sp.y > Screen.height + 150) continue;
+                st.at = new Vector2(sp.x / sf, sp.y / sf);
+                Stack into = null;
+                if (mx > 0f) foreach (var c in clusters) if (c.owner == st.owner && Mathf.Abs(c.at.x - st.at.x) < mx && Mathf.Abs(c.at.y - st.at.y) < my) { into = c; break; }
+                if (into != null) into.units.AddRange(st.units); else clusters.Add(st);
+            }
+            shown.Clear();
+            var placed = new List<Vector2>();
+            int used = 0;
+            var offsets = new[] { Vector2.zero, new Vector2(0, CH + 3), new Vector2(0, -CH - 3), new Vector2(CW + 3, 0), new Vector2(-CW - 3, 0) };
+            foreach (var st in clusters)
+            {
+                Vector2 at = st.at; bool free = false;
+                foreach (var o in offsets)
                 {
-                    anchor = Vector3.zero; foreach (var x in l) anchor += Game.provs[x.prov].pos; anchor /= l.Count;
-                }
-                else anchor = Game.provs[d0.prov].pos;
-                Vector3 sp = cam.WorldToScreenPoint(anchor + Vector3.up * 1.2f);
-                if (sp.z < 0 || sp.x < -80 || sp.y < -80 || sp.x > Screen.width + 80 || sp.y > Screen.height + 80) continue;
-                var at = new Vector2(sp.x / sf, sp.y / sf);
-                bool free = true;
-                for (int tries = 0; tries < 3; tries++)
-                {
-                    free = true;
-                    foreach (var q in placed) if (Mathf.Abs(q.x - at.x) < 72f && Mathf.Abs(q.y - at.y) < 34f) { free = false; break; }
+                    at = st.at + o; free = true;
+                    foreach (var q in placed) if (Mathf.Abs(q.x - at.x) < CW + 1 && Mathf.Abs(q.y - at.y) < CH + 1) { free = false; break; }
                     if (free) break;
-                    at.y += 35f;
                 }
-                if (!free && Priority(l) < 3) continue;
+                if (!free) { if (st.pri < 2) continue; at = st.at; }
                 placed.Add(at);
+                var l = st.units;
                 var w = GetFlag(used++);
-                w.prov = d0.prov; w.owner = d0.owner; w.units = l;
+                w.prov = st.prov; w.owner = st.owner; w.units = l;
                 w.btn.gameObject.SetActive(true);
+                shown.Add(w);
                 bool sel = l.Exists(x => x.selected);
-                UIKit.SetFlag(w.flag, d0.owner);
-                w.border.color = sel ? Color.white : (d0.owner == Game.playerTag ? Theme.Accent : new Color(0.05f, 0.05f, 0.06f, 0.95f));
+                UIKit.SetFlag(w.flag, st.owner);
+                w.border.color = sel ? Color.white : st.owner == Game.playerTag ? Theme.Accent
+                    : Game.AtWar(Game.playerTag, st.owner) ? Theme.Bad : Game.Allied(Game.playerTag, st.owner) ? new Color(0.35f, 0.6f, 0.9f) : new Color(0.05f, 0.05f, 0.06f, 0.95f);
                 float str = 0; bool fight = false;
                 foreach (var x in l) { str += x.strength; if (x.fighting) fight = true; }
                 w.txt.text = l.Count + (fight ? " !" : "");
                 w.txt.color = fight ? new Color(1f, 0.6f, 0.45f) : Color.white;
                 UIKit.SetBar(w.barFill, str / (100f * l.Count));
                 w.rt.anchoredPosition = at;
-                w.rt.localScale = Vector3.one;
             }
             for (int i = used; i < flags.Count; i++) flags[i].btn.gameObject.SetActive(false);
             UpdateLabels(cam, sf);
         }
-
-        int countLevel;
-        Dictionary<string, int> ownerIdx = new Dictionary<string, int>();
 
         int Priority(List<Division> l)
         {
@@ -413,20 +410,39 @@ namespace IronDawn
             {
                 var w = new FlagWidget();
                 var border = UIKit.Panel(flagRoot, Color.black, true, "Flag");
+                border.raycastTarget = false;
                 w.border = border;
-                w.rt = border.rectTransform; w.rt.anchorMin = w.rt.anchorMax = Vector2.zero; w.rt.sizeDelta = new Vector2(70, 30); w.rt.pivot = new Vector2(0.5f, 0f);
-                var b = border.gameObject.AddComponent<Button>(); b.targetGraphic = border; w.btn = b;
-                var trt = UIKit.R(border.transform, "Tex"); UIKit.Place(trt, 0, 1, 0, 1, 2, -2, 33, 23);
-                var hit = UIKit.Panel(border.transform, new Color(0, 0, 0, 0), false, "Hit"); UIKit.Stretch(hit.rectTransform, -16, -24, -16, -16); // kolay dokunma
+                w.rt = border.rectTransform; w.rt.anchorMin = w.rt.anchorMax = Vector2.zero; w.rt.sizeDelta = new Vector2(CW, CH); w.rt.pivot = new Vector2(0.5f, 0f);
+                var b = border.gameObject.AddComponent<Button>(); b.enabled = false; w.btn = b;
+                var trt = UIKit.R(border.transform, "Tex"); UIKit.Place(trt, 0, 1, 0, 1, 3, -3, 40, 27);
                 w.flag = trt.gameObject.AddComponent<RawImage>(); w.flag.raycastTarget = false;
-                var num = UIKit.Panel(border.transform, new Color(0.08f, 0.09f, 0.11f, 1f), false, "Num"); UIKit.Place(num.rectTransform, 1, 1, 1, 1, -2, -2, 33, 23); num.raycastTarget = false;
-                w.txt = UIKit.Label(num.transform, "", 17, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold); UIKit.Stretch(w.txt.rectTransform);
-                Image fill; var bar = UIKit.Bar(border.transform, new Color(0, 0, 0, 0.7f), Theme.Good, out fill); UIKit.Place(bar.rectTransform, 0.5f, 0, 0.5f, 0, 0, 1, 66, 3); bar.raycastTarget = false; fill.raycastTarget = false;
+                var num = UIKit.Panel(border.transform, new Color(0.08f, 0.09f, 0.11f, 1f), false, "Num"); UIKit.Place(num.rectTransform, 1, 1, 1, 1, -3, -3, 38, 27); num.raycastTarget = false;
+                w.txt = UIKit.Label(num.transform, "", 20, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold); UIKit.Stretch(w.txt.rectTransform);
+                Image fill; var bar = UIKit.Bar(border.transform, new Color(0, 0, 0, 0.7f), Theme.Good, out fill); UIKit.Place(bar.rectTransform, 0.5f, 0, 0.5f, 0, 0, 1, 78, 4); bar.raycastTarget = false; fill.raycastTarget = false;
                 w.barFill = fill;
-                var self = w; b.onClick.AddListener(() => { Sfx.Play("click", 0.7f); OnFlagClick(self); });
                 flags.Add(w);
             }
             return flags[i];
+        }
+
+        // sayac dokunmalari haritanin kendi dokunma olayindan gelir: parmagin altinda sayac
+        // yer degistirse de dokunma kaybolmaz, sayacin ustunden harita da kaydirilabilir
+        public bool TryTapCounter(Vector2 screen)
+        {
+            if (!hudRoot.activeSelf) return false;
+            Vector2 p = screen / flagCanvas.scaleFactor;
+            FlagWidget best = null; float bd = float.MaxValue;
+            foreach (var w in shown)
+            {
+                Vector2 c = w.rt.anchoredPosition + new Vector2(0, CH * 0.5f);
+                float dx = Mathf.Abs(p.x - c.x), dy = Mathf.Abs(p.y - c.y);
+                if (dx > CW * 0.5f + 18f || dy > CH * 0.5f + 22f) continue;
+                float d = dx * dx + dy * dy;
+                if (d < bd) { bd = d; best = w; }
+            }
+            if (best == null) return false;
+            Sfx.Play("click", 0.7f); OnFlagClick(best);
+            return true;
         }
 
         void OnFlagClick(FlagWidget w)
@@ -455,7 +471,7 @@ namespace IronDawn
                     var t = GetLabel(used++); t.text = c.name.ToUpper(); t.fontSize = Mathf.RoundToInt(Mathf.Lerp(34, 22, Mathf.InverseLerp(34, 140, dist)));
                     t.color = new Color(1, 1, 1, 0.92f);
                     t.rectTransform.anchoredPosition = new Vector2(sp.x / sf, sp.y / sf);
-                    if (c.major || dist < 70f)
+                    if (dist > 150f && c.major) // yakinda sayaclarla karismasin
                     {
                         var fl = GetLabelFlag(usedF++); UIKit.SetFlag(fl, c.tag);
                         ((RectTransform)fl.transform.parent).anchoredPosition = new Vector2(sp.x / sf, sp.y / sf + 34);

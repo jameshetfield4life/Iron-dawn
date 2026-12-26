@@ -11,16 +11,14 @@ from scipy import ndimage
 
 SRC, OUT, DEM = sys.argv[1], sys.argv[2], sys.argv[3]   # DEM: three-globe/example/img klasoru (NASA topografya + Blue Marble)
 W_, E_, S_, N_ = -180.0, 180.0, -56.0, 78.0
-KY = 27.0
-KX = KY * math.cos(math.radians(49))
-# parcali projeksiyon: Avrupa tam olcek, geri kalan dunya sikistirilmis
-LON_K = [-180.0, -127.0, -82.0, -35.0, -12.0, 60.0, 100.0, 147.0, 180.0]
-LON_R = [0.30, 0.50, 0.45, 0.30, 1.0, 0.36, 0.70, 0.35]
+KX, KY = 14.0, 18.7   # derece basina piksel; tum dunyada ayni (orta enlemlerde dogal oranlar)
+LON_K = [-180.0, 180.0]
+LON_R = [1.0]
 U_K = [0.0]
 for i_, r_ in enumerate(LON_R): U_K.append(U_K[-1] + (LON_K[i_+1] - LON_K[i_]) * r_)
-LAT_K = [-56.0, 22.0, 71.0, 78.0]
+LAT_K = [-56.0, 78.0]
 V_K = [0.0]
-for i_, r_ in enumerate([0.55, 1.0, 0.45]): V_K.append(V_K[-1] + (LAT_K[i_+1] - LAT_K[i_]) * r_)
+for i_, r_ in enumerate([1.0]): V_K.append(V_K[-1] + (LAT_K[i_+1] - LAT_K[i_]) * r_)
 def lon2x(lon): return np.interp(lon, LON_K, U_K) * KX
 def x2lon(x): return np.interp(np.asarray(x) / KX, U_K, LON_K)
 def lat2y(lat): return (V_K[-1] - np.interp(lat, LAT_K, V_K)) * KY
@@ -254,7 +252,7 @@ land_adj = adjacency(ids.astype(np.int32))
 neighbors = {i: set() for i in range(1, NP + 1)}
 for u, v in land_adj: neighbors[u].add(v); neighbors[v].add(u)
 landmask = ids > 0
-R = 14
+R = 11
 d2, (jy, jx) = ndimage.distance_transform_edt(~landmask, return_indices=True)
 expd = np.where(d2 <= R, ids[jy, jx], 0).astype(np.int32)
 comp, ncomp = ndimage.label(landmask)
@@ -389,7 +387,7 @@ for a, b in [("Karadeniz","Ege Denizi"),("Baltık Denizi","Kuzey Denizi"),("İbe
              ("Bering Denizi","Japonya Doğusu"),("Java Denizi","Banda Denizi"),("Java Denizi","Bengal Körfezi"),("Banda Denizi","Mercan Denizi"),("Banda Denizi","Doğu Hint Okyanusu")]:
     link(a, b)
 # dar bogazlar disinda deniz uzeri dogrudan gecis yok
-R2 = 7
+R2 = 6
 d3, (qy, qx) = ndimage.distance_transform_edt(~landmask, return_indices=True)
 exp2 = np.where(d3 <= R2, ids[qy, qx], 0).astype(np.int32)
 narrow = {i: set() for i in range(1, NP + 1)}

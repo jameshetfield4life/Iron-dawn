@@ -27,7 +27,7 @@ Shader "IronDawn/Map"
             sampler2D _Pal;
             sampler2D _Terr, _Coast, _Noise;
             float4 _TexSize;
-            float _Sel, _Hover, _BorderW;
+            float _Sel, _Hover, _BorderW, _Flat;
 
             struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; };
             struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float3 nrm : TEXCOORD1; float h : TEXCOORD2; float3 wp : TEXCOORD3; };
@@ -35,11 +35,12 @@ Shader "IronDawn/Map"
             v2f vert (appdata v)
             {
                 v2f o;
-                o.pos = UnityObjectToClipPos(v.vertex);
+                float4 vp = v.vertex; vp.y = lerp(vp.y, min(vp.y, 0.1), _Flat);
+                o.pos = UnityObjectToClipPos(vp);
                 o.uv = v.uv;
                 o.nrm = UnityObjectToWorldNormal(v.normal);
                 o.h = v.vertex.y;
-                o.wp = mul(unity_ObjectToWorld, v.vertex).xyz;
+                o.wp = mul(unity_ObjectToWorld, vp).xyz;
                 return o;
             }
 

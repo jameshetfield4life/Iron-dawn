@@ -159,11 +159,6 @@ namespace IronDawn
                 fl.SetActive(false);
                 v.flashes[i] = fl;
             }
-            // bayrak direği + ulke bayragi
-            var fg = new GameObject("flag"); fg.transform.SetParent(v.root.transform, false);
-            AddPart(fg.transform, ModelFactory.FlagPole(), MatFor(d.owner));
-            AddPart(fg.transform, ModelFactory.FlagQuad(), FlagMat(d.owner));
-            v.flag = fg.transform;
             return v;
         }
 
@@ -204,12 +199,12 @@ namespace IronDawn
             if (resync) Sync();
             float dist = MapCamera.I.dist;
             scale = 0.6f; // sabit dunya boyutu: uzaklastikca kuculur
-            bool show = dist < 46f; // uzakta sadece sayaclar
+            // haritayi kalabaliklastirmamak icin modeller yalnizca yakinda gorunur
             float t = Time.time;
             foreach (var v in views.Values)
             {
                 var d = v.d; var p = Game.provs[d.prov];
-                bool vis = show && v.rep;
+                bool vis = v.rep && (dist < 22f || (dist < 45f && (d.fighting || d.selected || d.path.Count > 0)));
                 bool was = v.root.activeSelf;
                 v.root.SetActive(vis);
                 if (!vis) continue;
@@ -270,7 +265,6 @@ namespace IronDawn
                     bool shoot = !atSea && d.fighting && d.type != UnitType.Air && ((int)(t * 8f + v.phase * 3f + i * 2) % 3 == 0);
                     if (v.flashes[i].activeSelf != shoot) v.flashes[i].SetActive(shoot);
                 }
-                if (v.flag != null) v.flag.localPosition = new Vector3(-0.8f, d.type == UnitType.Air ? 2.4f : 0f, 0.3f);
             }
             UpdatePathLine();
         }
