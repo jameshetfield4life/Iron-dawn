@@ -14,12 +14,14 @@
 
 ## Özellikler
 
-- 🗺️ **3D dünya haritası:** Avrupa, Kuzey Amerika, Asya, Orta Doğu, Kuzey Afrika ve deniz bölgeleri
+- 🗺️ **3D dünya haritası:** tüm dünya, gerçek yükseklik ve uydu verisiyle
 - ⚔️ **3D birlikler:** piyade, tank, uçak, savaş gemisi ve nakliye gemisi
 - 🏙️ **Detaylı şehirler:** kilise, cami, pagoda, gökdelen, fabrika
-- 🌳 **Odak ağaçları:** Almanya ve Türkiye için özel, diğer ülkeler için genel
+- 🌳 **Odak ağaçları:** Almanya, Türkiye, SSCB, ABD, Britanya, Fransa, İtalya ve Polonya için özel
+- 🕊️ **Barış müzakereleri** ve barış konferansı
+- 🔀 **Gerçek** veya **alternatif** senaryo
 - 🤝 **Strateji:** diplomasi, ittifaklar, üretim, inşaat, kararlar ve tarihsel olaylar
-- 🚩 **40 ülke bayrağı**, mobil uyumlu arayüz, ses ve müzik
+- 🚩 **59 ülke bayrağı**, mobil uyumlu arayüz, ses ve müzik
 
 ## Kurulum
 
@@ -52,11 +54,11 @@ Unity 6 (6000.0.x), C#.
 **Varlıkları yeniden üretme** (`Tools/`):
 
 ```bash
-python3 Tools/generate_map.py ne_10m_admin_1_states_provinces.geojson Assets/Resources/Data
+python3 Tools/generate_map.py ne_10m_admin_1_states_provinces.geojson Assets/Resources/Data <three-globe>/example/img
 python3 Tools/generate_models.py Assets/Resources/Models
 python3 Tools/generate_flags.py  Assets/Resources/Flags
 python3 Tools/generate_icons.py  Assets/Resources/Icons
 python3 Tools/generate_audio.py  Assets/Resources/Audio
 ```
 
-Harita verisi: [Natural Earth](https://www.naturalearthdata.com/) (public domain).
+Harita verisi: [Natural Earth](https://www.naturalearthdata.com/) (public domain). Yükseklik ve uydu görüntüsü: NASA kaynaklı, [three-globe](https://github.com/vasturiano/three-globe) paketinden.

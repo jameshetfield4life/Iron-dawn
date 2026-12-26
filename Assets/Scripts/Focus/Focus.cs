@@ -128,6 +128,7 @@ namespace IronDawn
         public string[] mutex = new string[0];
         public Func<Country, bool> cond;
         public string condText;
+        public DateTime aiFrom; // gercek senaryoda yapay zeka bu tarihten once secmez
         public List<Eff> effects = new List<Eff>();
 
         public Focus Needs(params string[] ids) { allOf = ids; return this; }
@@ -135,6 +136,7 @@ namespace IronDawn
         public Focus Excl(params string[] ids) { mutex = ids; return this; }
         public Focus When(Func<Country, bool> c, string text) { cond = c; condText = text; return this; }
         public Focus Fx(params Eff[] e) { effects.AddRange(e); return this; }
+        public Focus From(int y, int m, int d) { aiFrom = new DateTime(y, m, d); return this; }
         public Focus Desc(string d) { desc = d; return this; }
     }
 
@@ -163,6 +165,12 @@ namespace IronDawn
             trees["GER"] = FocusTreeGER.Build();
             trees["TUR"] = FocusTreeTUR.Build();
             trees["GEN"] = FocusTreeGEN.Build();
+            trees["SOV"] = FocusTreeSOV.Build();
+            trees["USA"] = FocusTreeUSA.Build();
+            trees["ENG"] = FocusTreeENG.Build();
+            trees["FRA"] = FocusTreeFRA.Build();
+            trees["ITA"] = FocusTreeITA.Build();
+            trees["POL"] = FocusTreePOL.Build();
         }
 
         public static FocusTree Tree(string id) { Init(); FocusTree t; return trees.TryGetValue(id, out t) ? t : trees["GEN"]; }
@@ -197,12 +205,12 @@ namespace IronDawn
         public static Focus AiPick(Country c)
         {
             var tree = Tree(c.focusTree);
-            foreach (var id in tree.aiOrder)
+            if (Game.historical) foreach (var id in tree.aiOrder)
             {
                 Focus f; if (!tree.map.TryGetValue(id, out f)) continue;
-                if (WhyLocked(c, f) == null) return f;
+                if (Game.date >= f.aiFrom && WhyLocked(c, f) == null) return f;
             }
-            if (c.focusTree != "GEN") return null;
+            if (c.focusTree != "GEN" && Game.historical) return null;
             var avail = new List<Focus>();
             foreach (var f in tree.list) if (WhyLocked(c, f) == null) avail.Add(f);
             return avail.Count > 0 ? avail[Game.rng.Next(avail.Count)] : null;

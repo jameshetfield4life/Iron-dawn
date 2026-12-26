@@ -22,26 +22,25 @@ namespace IronDawn
         {
             MapData.Load();
             int W = MapData.W, H = MapData.H;
-            // id dokusu
-            idTex = new Texture2D(W, H, TextureFormat.RGBA32, false, true) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
-            var px = new Color32[W * H];
+            // id dokusu (16 bit: dusuk bayt R, yuksek bayt G)
+            idTex = new Texture2D(W, H, TextureFormat.RG16, false, true) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            var raw = new byte[W * H * 2];
             for (int y = 0; y < H; y++)
             {
-                int dst = (H - 1 - y) * W; int src = y * W;
-                for (int x = 0; x < W; x++) { ushort id = MapData.ids[src + x]; px[dst + x] = new Color32((byte)(id & 255), (byte)(id >> 8), 0, 255); }
+                int dst = (H - 1 - y) * W * 2; int src = y * W;
+                for (int x = 0; x < W; x++) { ushort id = MapData.ids[src + x]; raw[dst + x * 2] = (byte)(id & 255); raw[dst + x * 2 + 1] = (byte)(id >> 8); }
             }
-            idTex.SetPixels32(px); idTex.Apply(false, true);
+            idTex.LoadRawTextureData(raw); idTex.Apply(false, true);
             palTex = new Texture2D(1024, 4, TextureFormat.RGBA32, false, true) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
 
             mat = new Material(Shader.Find("IronDawn/Map"));
             mat.SetTexture("_IdTex", idTex); mat.SetTexture("_Pal", palTex);
             mat.SetVector("_TexSize", new Vector4(W, H, 0, 0));
 
-            var go = new GameObject("MapMesh");
-            go.transform.SetParent(transform, false);
-            var mf = go.AddComponent<MeshFilter>(); var mr = go.AddComponent<MeshRenderer>();
-            mf.sharedMesh = BuildMesh(W, H); mr.sharedMaterial = mat;
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = false;
+            mat.SetTexture("_Terr", LoadTex("Data/terrain.jpg", true, TextureFormat.RGB24));
+            mat.SetTexture("_Coast", LoadTex("Data/coast.png", false, TextureFormat.R8));
+            mat.SetTexture("_Noise", NoiseTex());
+            BuildChunks(W, H);
 
             RebuildCities();
             RefreshAll();
@@ -63,42 +62,108 @@ namespace IronDawn
             }
         }
 
-        Mesh BuildMesh(int W, int H)
+        static Texture2D LoadTex(string path, bool mips, TextureFormat fmt)
         {
-            const int step = 6;
-            int nx = W / step + 1, nz = H / step + 1;
-            var verts = new Vector3[nx * nz]; var uvs = new Vector2[nx * nz];
-            for (int iz = 0; iz < nz; iz++)
-                for (int ix = 0; ix < nx; ix++)
-                {
-                    float pxx = ix * step, pyy = H - iz * step;
-                    float h = 0f;
-                    int id = MapData.ProvinceAtPixel((int)pxx, (int)Mathf.Min(pyy, H - 1));
-                    if (MapData.IsLand(id))
+            var ta = Resources.Load<TextAsset>(path);
+            var t = new Texture2D(2, 2, fmt, mips, true);
+            t.LoadImage(ta.bytes, true);
+            t.wrapMode = TextureWrapMode.Clamp; t.filterMode = mips ? FilterMode.Trilinear : FilterMode.Bilinear; t.anisoLevel = 4;
+            Resources.UnloadAsset(ta);
+            return t;
+        }
+
+        // doseme gurultu dokusu: RG = egim (dalga normali), B = deger
+        static Texture2D NoiseTex()
+        {
+            const int N = 256;
+            var rnd = new System.Random(11);
+            var h = new float[N * N];
+            float amp = 0.5f, total = 0f;
+            for (int cells = 8; cells <= 64; cells *= 2)
+            {
+                var g = new float[cells * cells];
+                for (int i = 0; i < g.Length; i++) g[i] = (float)rnd.NextDouble();
+                for (int y = 0; y < N; y++)
+                    for (int x = 0; x < N; x++)
                     {
-                        h = MapData.LandBase + MapData.HeightAtPixel(pxx, pyy) * MapData.HeightScale;
-                        int seaN = 0;
-                        for (int k = 0; k < 4; k++)
-                        {
-                            int sx = (int)pxx + (k == 0 ? step : (k == 1 ? -step : 0)), sy = (int)Mathf.Min(pyy, H - 1) + (k == 2 ? step : (k == 3 ? -step : 0));
-                            if (!MapData.IsLand(MapData.ProvinceAtPixel(sx, sy))) seaN++;
-                        }
-                        if (seaN > 0) h *= 0.55f;
+                        float fx = x * cells / (float)N, fy = y * cells / (float)N;
+                        int x0 = (int)fx, y0 = (int)fy; float tx = fx - x0, ty = fy - y0;
+                        tx = tx * tx * (3f - 2f * tx); ty = ty * ty * (3f - 2f * ty);
+                        int x1 = (x0 + 1) % cells, y1 = (y0 + 1) % cells;
+                        h[y * N + x] += amp * Mathf.Lerp(Mathf.Lerp(g[y0 * cells + x0], g[y0 * cells + x1], tx), Mathf.Lerp(g[y1 * cells + x0], g[y1 * cells + x1], tx), ty);
                     }
-                    verts[iz * nx + ix] = new Vector3((pxx - W * 0.5f) * MapData.Scale, h, (H * 0.5f - pyy) * MapData.Scale);
-                    uvs[iz * nx + ix] = new Vector2(pxx / W, 1f - pyy / H);
-                }
-            var tris = new int[(nx - 1) * (nz - 1) * 6]; int t = 0;
-            for (int iz = 0; iz < nz - 1; iz++)
-                for (int ix = 0; ix < nx - 1; ix++)
+                total += amp; amp *= 0.55f;
+            }
+            var px = new Color32[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
                 {
-                    int a = iz * nx + ix, b = a + 1, c = a + nx, d = c + 1;
-                    tris[t++] = a; tris[t++] = c; tris[t++] = b; tris[t++] = b; tris[t++] = c; tris[t++] = d;
+                    float v = h[y * N + x] / total;
+                    float dx = (h[y * N + (x + 1) % N] - h[y * N + (x + N - 1) % N]) / total;
+                    float dy = (h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x]) / total;
+                    px[y * N + x] = new Color32((byte)Mathf.Clamp(128f + dx * 900f, 0, 255), (byte)Mathf.Clamp(128f + dy * 900f, 0, 255), (byte)Mathf.Clamp(v * 255f, 0, 255), 255);
                 }
-            var m = new Mesh { name = "MapTerrain", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-            m.vertices = verts; m.uv = uvs; m.triangles = tris;
-            m.RecalculateNormals(); m.RecalculateBounds();
-            return m;
+            var t = new Texture2D(N, N, TextureFormat.RGBA32, true, true) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear };
+            t.SetPixels32(px); t.Apply(true, true);
+            return t;
+        }
+
+        static float HeightY(float px, float py)
+        {
+            int W = MapData.W, H = MapData.H;
+            int x = Mathf.Clamp((int)px, 0, W - 1), y = Mathf.Clamp((int)py, 0, H - 1);
+            if (!MapData.IsLand(MapData.ProvinceAtPixel(x, y))) return 0f;
+            float h = MapData.LandBase + MapData.HeightAtPixel(px, py) * MapData.HeightScale;
+            const int d = 6;
+            if (!MapData.IsLand(MapData.ProvinceAtPixel(x + d, y)) || !MapData.IsLand(MapData.ProvinceAtPixel(x - d, y)) ||
+                !MapData.IsLand(MapData.ProvinceAtPixel(x, y + d)) || !MapData.IsLand(MapData.ProvinceAtPixel(x, y - d))) h *= 0.6f;
+            return h;
+        }
+
+        // harita parcalari: ekranda gorunmeyenler cizilmez
+        void BuildChunks(int W, int H)
+        {
+            const int step = 6, cells = 64;
+            int nx = (W + step - 1) / step + 1, nz = (H + step - 1) / step + 1;
+            var hs = new float[nx * nz];
+            for (int iz = 0; iz < nz; iz++)
+                for (int ix = 0; ix < nx; ix++) hs[iz * nx + ix] = HeightY(Mathf.Min(ix * step, W), Mathf.Min(iz * step, H));
+            for (int cz = 0; cz < nz - 1; cz += cells)
+                for (int cx = 0; cx < nx - 1; cx += cells)
+                {
+                    int w = Mathf.Min(cells, nx - 1 - cx), h = Mathf.Min(cells, nz - 1 - cz);
+                    bool flat = true;
+                    for (int iz = cz; iz <= cz + h && flat; iz++)
+                        for (int ix = cx; ix <= cx + w; ix++) if (hs[iz * nx + ix] > 0f) { flat = false; break; }
+                    int gw = flat ? 1 : w, gh = flat ? 1 : h;
+                    var verts = new Vector3[(gw + 1) * (gh + 1)]; var uvs = new Vector2[verts.Length]; var nrm = new Vector3[verts.Length];
+                    for (int j = 0; j <= gh; j++)
+                        for (int i = 0; i <= gw; i++)
+                        {
+                            int ix = cx + (flat ? i * w : i), iz = cz + (flat ? j * h : j);
+                            float pxx = Mathf.Min(ix * step, W), pyy = Mathf.Min(iz * step, H);
+                            int v = j * (gw + 1) + i;
+                            verts[v] = new Vector3((pxx - W * 0.5f) * MapData.Scale, hs[iz * nx + ix], (H * 0.5f - pyy) * MapData.Scale);
+                            uvs[v] = new Vector2(pxx / W, 1f - pyy / H);
+                            float hl = hs[iz * nx + Mathf.Max(0, ix - 1)], hr = hs[iz * nx + Mathf.Min(nx - 1, ix + 1)];
+                            float hn = hs[Mathf.Max(0, iz - 1) * nx + ix], hsouth = hs[Mathf.Min(nz - 1, iz + 1) * nx + ix];
+                            nrm[v] = new Vector3(hl - hr, 2f * step * MapData.Scale, hsouth - hn).normalized;
+                        }
+                    var tris = new int[gw * gh * 6]; int t = 0;
+                    for (int j = 0; j < gh; j++)
+                        for (int i = 0; i < gw; i++)
+                        {
+                            int a = j * (gw + 1) + i, b = a + 1, c = a + gw + 1, d = c + 1;
+                            tris[t++] = a; tris[t++] = b; tris[t++] = c; tris[t++] = b; tris[t++] = d; tris[t++] = c;
+                        }
+                    var m = new Mesh { name = "MapChunk" };
+                    m.vertices = verts; m.uv = uvs; m.normals = nrm; m.triangles = tris; m.RecalculateBounds();
+                    var go = new GameObject("MapChunk");
+                    go.transform.SetParent(transform, false);
+                    go.AddComponent<MeshFilter>().sharedMesh = m;
+                    var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = mat;
+                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = false;
+                }
         }
 
         static Color TerrainColor(Terrain t)
@@ -143,7 +208,7 @@ namespace IronDawn
             Color fill;
             switch (mode)
             {
-                case MapMode.Terrain: fill = TerrainColor(p.terrain); break;
+                case MapMode.Terrain: fill = TerrainColor(p.terrain); fill.a = 0f; break;
                 case MapMode.Alliance: fill = AllianceColor(owner); break;
                 default: fill = owner != null ? owner.color : Color.gray; break;
             }
@@ -163,7 +228,7 @@ namespace IronDawn
 
         void LateUpdate()
         {
-            if (cityGo != null && MapCamera.I != null) cityGo.SetActive(MapCamera.I.dist < 95f);
+            if (cityGo != null && MapCamera.I != null) cityGo.SetActive(MapCamera.I.dist < 90f);
             if (dirty) RefreshAll();
         }
 

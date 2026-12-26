@@ -4,12 +4,13 @@ Shader "IronDawn/Map"
     {
         _IdTex ("Id", 2D) = "black" {}
         _Pal ("Palette", 2D) = "white" {}
-        _TexSize ("TexSize", Vector) = (1417,1320,0,0)
+        _TexSize ("TexSize", Vector) = (3496,2568,0,0)
+        _Terr ("Terrain", 2D) = "gray" {}
+        _Coast ("Coast", 2D) = "black" {}
+        _Noise ("Noise", 2D) = "gray" {}
         _Sel ("Selected", Float) = 0
         _Hover ("Hover", Float) = 0
         _BorderW ("BorderW", Float) = 1
-        _WaterCol ("Water", Color) = (0.13,0.27,0.42,1)
-        _ShoreCol ("Shore", Color) = (0.22,0.42,0.58,1)
     }
     SubShader
     {
@@ -24,9 +25,9 @@ Shader "IronDawn/Map"
 
             sampler2D _IdTex;
             sampler2D _Pal;
+            sampler2D _Terr, _Coast, _Noise;
             float4 _TexSize;
             float _Sel, _Hover, _BorderW;
-            float4 _WaterCol, _ShoreCol;
 
             struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; };
             struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float3 nrm : TEXCOORD1; float h : TEXCOORD2; float3 wp : TEXCOORD3; };
@@ -49,13 +50,6 @@ Shader "IronDawn/Map"
             }
             float4 palAt(float id, float row) { return tex2Dlod(_Pal, float4((id + 0.5) / 1024.0, (row + 0.5) / 4.0, 0, 0)); }
             float landAt(float nid) { return (nid > 0.5 && palAt(nid, 3).r < 0.5) ? 1.0 : 0.0; }
-            float hash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
-            float vnoise(float2 p)
-            {
-                float2 i = floor(p), f = frac(p); f = f * f * (3.0 - 2.0 * f);
-                return lerp(lerp(hash(i), hash(i + float2(1,0)), f.x), lerp(hash(i + float2(0,1)), hash(i + float2(1,1)), f.x), f.y);
-            }
-
             fixed4 frag (v2f i) : SV_Target
             {
                 float2 uv = i.uv;
@@ -66,19 +60,45 @@ Shader "IronDawn/Map"
                 float ndl = saturate(dot(n, sun));
                 float light = 0.62 + 0.55 * ndl;
 
+                float2 wp = i.wp.xz;
+                float camDist = distance(_WorldSpaceCameraPos, i.wp);
+                float nearF = saturate(1.0 - (camDist - 20.0) / 110.0);
+                // dokular dongu ve dallardan once okunur (mip secimi icin)
+                float3 sat = tex2D(_Terr, uv).rgb;
+                float depth = tex2D(_Coast, uv).r;
+                float4 n1 = tex2D(_Noise, wp * 0.045 + float2(_Time.y * 0.006, _Time.y * 0.004));
+                float4 n2 = tex2D(_Noise, wp * 0.13 - float2(_Time.y * 0.009, -_Time.y * 0.012));
+                float4 dBig = tex2D(_Noise, wp * 0.03);
+                float4 dMid = tex2D(_Noise, wp * 0.17);
+                float4 dFine = tex2D(_Noise, wp * 0.9);
+
                 if (landAt(id) < 0.5)
                 {
-                    // deniz
+                    // deniz: derinlige gore renk, hareketli dalgalar, gunes parlamasi, kiyi kopugu
                     float shore = 0.0;
                     float2 offs[8] = { float2(1,0), float2(-1,0), float2(0,1), float2(0,-1), float2(1,1), float2(-1,1), float2(1,-1), float2(-1,-1) };
                     for (int k = 0; k < 8; k++)
                     {
-                        if (landAt(idAt(uv + offs[k] * t * 3.0)) > 0.5) shore += 0.125;
-                        if (landAt(idAt(uv + offs[k] * t * 7.0)) > 0.5) shore += 0.05;
+                        if (landAt(idAt(uv + offs[k] * t * 2.0)) > 0.5) shore += 0.125;
+                        if (landAt(idAt(uv + offs[k] * t * 6.0)) > 0.5) shore += 0.06;
                     }
-                    float w = vnoise(i.wp.xz * 0.9 + _Time.y * 0.25) * 0.5 + vnoise(i.wp.xz * 2.3 - _Time.y * 0.18) * 0.5;
-                    float3 c = lerp(_WaterCol.rgb, _ShoreCol.rgb, saturate(shore));
-                    c *= 0.9 + 0.18 * w;
+                    float3 c = lerp(float3(0.17, 0.47, 0.56), float3(0.085, 0.29, 0.47), smoothstep(0.0, 0.14, depth));
+                    c = lerp(c, float3(0.038, 0.135, 0.275), smoothstep(0.1, 0.85, depth));
+                    c *= 0.9 + 0.22 * dBig.b;
+                    float2 g = (n1.rg - 0.5) * 1.1 + (n2.rg - 0.5) * 0.8 * (0.35 + 0.65 * nearF);
+                    float3 wn = normalize(float3(-g.x, 1.0, -g.y));
+                    float3 view = normalize(_WorldSpaceCameraPos - i.wp);
+                    float3 wsun = normalize(float3(0.15, 0.72, 0.68));
+                    c *= 0.82 + 0.3 * saturate(dot(wn, wsun));
+                    float spec = pow(saturate(dot(wn, normalize(wsun + view))), 90.0);
+                    c += float3(0.95, 0.92, 0.8) * spec * (0.15 + 0.4 * nearF);
+                    float fres = pow(1.0 - saturate(dot(wn, view)), 3.0);
+                    c = lerp(c, float3(0.36, 0.52, 0.68), fres * 0.45);
+                    c = lerp(c, float3(0.24, 0.55, 0.62), saturate(shore) * 0.75);
+                    float wave = 0.5 + 0.5 * sin(depth * 420.0 + _Time.y * 2.2 + n2.b * 9.0);
+                    float foam = smoothstep(0.05, 0.0, depth) * smoothstep(0.62, 1.0, wave) * smoothstep(0.3, 0.6, n2.b);
+                    foam = max(foam, smoothstep(0.55, 0.95, shore) * (0.55 + 0.45 * sin(_Time.y * 2.0 + n1.b * 20.0)));
+                    c = lerp(c, float3(0.88, 0.94, 0.96), saturate(foam) * 0.55 * (0.3 + 0.7 * nearF));
                     if (id > 0.5)
                     {
                         // deniz bolgesi: soluk sinir ve secim
@@ -93,18 +113,34 @@ Shader "IronDawn/Map"
                 }
 
                 float4 fill = palAt(id, 0);
-                float3 col = fill.rgb;
-                float4 occ = palAt(id, 2);
                 float2 px = uv * _TexSize.xy;
+                float4 occ = palAt(id, 2);
+                float lum = dot(sat, float3(0.299, 0.587, 0.114));
+                float3 col;
+                if (fill.a < 0.5) col = saturate(sat * 1.35 + 0.03);   // arazi modu: uydu dokusu
+                else
+                {
+                    col = fill.rgb * clamp(0.62 + lum * 1.35, 0.62, 1.38);
+                    col = lerp(col, saturate(sat * 1.45), 0.24);
+                }
                 if (occ.a > 0.5 && frac((px.x + px.y) / 9.0) < 0.4) col = lerp(col, occ.rgb, 0.85);
 
-                // detay dokusu
-                float d = vnoise(px * 0.18) * 0.6 + vnoise(px * 0.05) * 0.4;
-                col *= 0.9 + 0.2 * d;
+                // yakin plan detaylari: orman, kumul, tarla, pürüz
+                float forest = saturate((sat.g - sat.r + 0.02) * 14.0) * saturate((0.36 - lum) * 7.0);
+                float clumps = smoothstep(0.52, 0.66, dFine.b);
+                col *= 1.0 - forest * clumps * 0.3 * nearF;
+                float desert = saturate((sat.r - sat.g * 1.06) * 7.0) * saturate((lum - 0.42) * 6.0);
+                col *= 1.0 + desert * sin(wp.x * 5.0 + wp.y * 1.7 + dMid.b * 14.0) * 0.06 * nearF;
+                float2 cell = floor((wp + (dMid.rg - 0.5) * 0.9) * 1.6);
+                float field = frac(sin(dot(cell, float2(12.99, 78.23))) * 437.58);
+                col *= 1.0 + (field - 0.5) * 0.11 * nearF * (1.0 - forest) * (1.0 - desert);
+                col *= 0.9 + 0.2 * (dMid.b * 0.6 + dBig.b * 0.4);
+                col *= 1.0 + (dFine.b - 0.5) * 0.22 * nearF;
 
-                // dag tonlamasi
-                float hh = saturate((i.h - 0.3) / 2.0);
-                col = lerp(col, col * 0.7 + float3(0.25, 0.25, 0.25), hh * 0.35);
+                // dag tonlamasi ve kar
+                float hh = saturate((i.h - 0.35) / 1.5);
+                col = lerp(col, col * 0.72 + float3(0.24, 0.23, 0.22), hh * 0.35);
+                col = lerp(col, float3(0.9, 0.92, 0.95), smoothstep(1.0, 1.35, i.h + (dFine.b - 0.5) * 0.35) * 0.7);
 
                 // sinirlar
                 float bw = _BorderW;

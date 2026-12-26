@@ -36,7 +36,7 @@ namespace IronDawn
         public static Mesh Soldier(string tag)
         {
             if (tag == "GER") return Load("soldier_ger");
-            if (tag == "ENG" || tag == "CAN" || tag == "USA") return Load("soldier_brit");
+            if (tag == "ENG" || tag == "CAN" || tag == "USA" || tag == "AST" || tag == "NZL" || tag == "SAF") return Load("soldier_brit");
             return Load("soldier_gen");
         }
         public static Mesh Tank() { return Load("tank"); }
@@ -71,7 +71,7 @@ namespace IronDawn
         {
             switch (owner)
             {
-                case "TUR": case "EGY": case "IRQ": case "IRN": case "SAU": case "AFG": case "ALB": return "c_mosque";
+                case "TUR": case "EGY": case "IRQ": case "IRN": case "SAU": case "AFG": case "ALB": case "YEM": return "c_mosque";
                 case "JAP": case "CHI": case "MAN": case "MON": return "c_pagoda";
                 case "USA": return "c_tower";
                 default: return "c_church";
@@ -103,37 +103,74 @@ namespace IronDawn
             }
         }
 
+        // bina taban yaricapi (ic ice gecmeyi onlemek icin)
+        static float Radius(string name)
+        {
+            var b = Load(name).bounds;
+            float x = Mathf.Max(Mathf.Abs(b.min.x), Mathf.Abs(b.max.x)), z = Mathf.Max(Mathf.Abs(b.min.z), Mathf.Abs(b.max.z));
+            return Mathf.Max(x, z) * 1.12f;
+        }
+
+        static readonly List<Vector3> occupied = new List<Vector3>(); // x, z = merkez; y = yaricap
+
+        static bool Fits(float x, float z, float r)
+        {
+            foreach (var o in occupied)
+            {
+                float dx = o.x - x, dz = o.z - z, m = o.y + r;
+                if (dx * dx + dz * dz < m * m) return false;
+            }
+            return true;
+        }
+
+        // birlik modeli sehrin uzerine denk gelirse guneye kaydirilir
+        public static Vector3 ClearOfCity(Vector3 p, float r)
+        {
+            for (int tries = 0; tries < 12 && !Fits(p.x, p.z, r); tries++) p.z -= 0.25f;
+            return p;
+        }
+
         // sehirler: harita parcalarina bolunmus mesh listesi (kamera disi parcalar cizilmez)
         public static List<Mesh> Cities()
         {
             var chunks = new Dictionary<int, Chunk>();
             var rnd = new System.Random(5);
+            occupied.Clear();
+            var all = new List<KeyValuePair<CityInfo, Province>>();
             for (int i = 1; i < Game.provs.Length; i++)
+                foreach (var c in Game.provs[i].cities) if (c.vp >= 5) all.Add(new KeyValuePair<CityInfo, Province>(c, Game.provs[i]));
+            all.Sort((a, b) => b.Key.vp != a.Key.vp ? b.Key.vp.CompareTo(a.Key.vp) : string.CompareOrdinal(a.Key.name, b.Key.name));
+            foreach (var kv in all)
             {
-                var p = Game.provs[i];
-                foreach (var c in p.cities)
+                var c = kv.Key; var p = kv.Value;
+                var wp = MapData.PixelToWorld(c.x, c.y);
+                int key = ((int)c.x / 400) * 100 + (int)c.y / 400;
+                Chunk ch; if (!chunks.TryGetValue(key, out ch)) { ch = new Chunk(); chunks[key] = ch; }
+                int count = Mathf.Clamp(c.vp / 3 + 3, 4, 10);
+                int placed = 0;
+                for (int k = 0; k < count; k++)
                 {
-                    if (c.vp < 5) continue;
-                    var wp = MapData.PixelToWorld(c.x, c.y);
-                    int key = ((int)c.x / 400) * 100 + (int)c.y / 400;
-                    Chunk ch; if (!chunks.TryGetValue(key, out ch)) { ch = new Chunk(); chunks[key] = ch; }
-                    int count = Mathf.Clamp(c.vp / 3 + 3, 4, 10);
-                    float spread = 0.45f + c.vp * 0.014f;
-                    for (int k = 0; k < count; k++)
+                    string name;
+                    if (k == 0) name = Landmark(p.owner);
+                    else if (k == 1 && p.ind > 0) name = "c_factory";
+                    else
                     {
-                        string name;
-                        if (k == 0) name = Landmark(p.owner);
-                        else if (k == 1 && p.ind > 0) name = "c_factory";
-                        else
-                        {
-                            int r = rnd.Next(10);
-                            name = c.vp >= 15 && r < 3 ? (p.owner == "USA" ? "c_tower" : "c_block") : (r < 6 ? "c_house" : "c_house2");
-                        }
-                        float ang = k * 2.399f, rad = k == 0 ? 0f : spread * Mathf.Sqrt(k / (float)count);
-                        var pos = new Vector3(wp.x + Mathf.Cos(ang) * rad, 0, wp.z + Mathf.Sin(ang) * rad);
-                        if (!MapData.IsLand(MapData.ProvinceAtWorld(pos))) continue;
+                        int r = rnd.Next(10);
+                        name = c.vp >= 15 && r < 3 ? (p.owner == "USA" ? "c_tower" : "c_block") : (r < 6 ? "c_house" : "c_house2");
+                    }
+                    float scale = k == 0 ? 0.62f + c.vp * 0.006f : 0.5f + (float)rnd.NextDouble() * 0.14f;
+                    float rad = Radius(name) * scale;
+                    float yaw = rnd.Next(4) * 90f;
+                    // merkezden disa dogru ilk bos yer
+                    for (int s = 0; s < 60; s++)
+                    {
+                        float ang = s * 2.399f + k, d = 0.11f * s;
+                        var pos = new Vector3(wp.x + Mathf.Cos(ang) * d, 0, wp.z + Mathf.Sin(ang) * d);
+                        if (!Fits(pos.x, pos.z, rad) || !MapData.IsLand(MapData.ProvinceAtWorld(pos))) continue;
                         pos.y = MapData.SurfaceY(pos) - 0.02f;
-                        ch.Add(GetPart(name), pos, rnd.Next(4) * 90f + rnd.Next(-15, 15), k == 0 ? 0.95f + c.vp * 0.012f : 0.9f + (float)rnd.NextDouble() * 0.3f);
+                        ch.Add(GetPart(name), pos, yaw, scale);
+                        occupied.Add(new Vector3(pos.x, rad, pos.z)); placed++;
+                        break;
                     }
                 }
             }

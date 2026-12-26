@@ -204,7 +204,7 @@ namespace IronDawn
             bWar = Cell("Savaş İlan Et", Theme.BtnDanger, 0, 0, 2);
             bAlly = Cell("İttifak Teklif Et", Theme.Btn, 1, 1, 2);
             bGuar = Cell("Bağımsızlık Garantisi", Theme.Btn, 2, 0, 1);
-            bPeace = Cell("Barış Teklif Et", Theme.BtnAccent, 3, 1, 1);
+            bPeace = Cell("Barış Müzakeresi", Theme.BtnAccent, 3, 1, 1);
             bLeave = Cell("İttifaktan Ayrıl", Theme.Btn, 4, 0, 0);
         }
 
@@ -230,7 +230,7 @@ namespace IronDawn
                 case 0: m = Sim.DeclareWar(me, t); if (m == null) m = t.name + " devletine savaş ilan ettiniz!"; break;
                 case 1: Sim.ProposeAlliance(me, t, out m); break;
                 case 2: me.guarantees.Add(t.tag); m = t.name + " bağımsızlığını garanti ediyorsunuz."; break;
-                case 3: Sim.ProposePeace(me, t, out m); break;
+                case 3: if (me.atWar.Contains(t.tag)) { Hide(); UIManager.I.peace.ShowFor(t.tag); return; } break;
                 case 4: Sim.LeaveFaction(me); m = "İttifaktan ayrıldınız."; break;
             }
             msg.text = m ?? ""; Refresh(); HUD.I.RefreshTop();
@@ -263,6 +263,75 @@ namespace IronDawn
             info.text = t.name + "\nLider: " + t.leader + "\nİdeoloji: " + U.IdeoName(t.ideology) + "\nİttifak: " + fac +
                 "\nGüç: " + Game.Power(t).ToString("0") + " (sizin: " + Game.Power(me).ToString("0") + ")   ·   Tümen: " + Game.DivisionCount(t.tag) +
                 "\nFabrika (S/A): " + t.civ + "/" + t.mil + "\nDurum: " + (war ? "SAVAŞTA" : (ally ? "Müttefik" : "Barış"));
+        }
+    }
+
+    // ===================== BARIS MUZAKERESI =====================
+    public class PeaceScreen : ScreenBase
+    {
+        RectTransform list; Text info, result; string target; PeaceOffer offer = new PeaceOffer();
+        Button bPuppet, bRep, bDis;
+        public PeaceScreen(Transform parent)
+        {
+            GameObject go; var body = UIManager.Modal(parent, "Barış Müzakeresi", 0, 0, () => Hide(), out go, true); root = go;
+            ScrollRect sr; list = UIKit.Scroll(body, true, false, out sr);
+            var srt = (RectTransform)sr.transform; srt.anchorMin = Vector2.zero; srt.anchorMax = new Vector2(0.46f, 1); srt.offsetMin = srt.offsetMax = Vector2.zero;
+            var p = UIKit.Panel(body, Theme.PanelLight, true, "Right"); var right = p.rectTransform; right.anchorMin = new Vector2(0.48f, 0); right.anchorMax = Vector2.one; right.offsetMin = right.offsetMax = Vector2.zero;
+            info = UIKit.Label(right, "", 25, Theme.Text, TextAnchor.UpperLeft); UIKit.Stretch(info.rectTransform, 24, 330, 24, 16);
+            info.resizeTextForBestFit = true; info.resizeTextMinSize = 15; info.resizeTextMaxSize = 25;
+            result = UIKit.Label(right, "", 22, Theme.Accent, TextAnchor.MiddleCenter); UIKit.Place(result.rectTransform, 0.5f, 0, 0.5f, 0, 0, 252, 760, 66);
+            bPuppet = Toggle(right, -1, () => offer.puppet = !offer.puppet);
+            bRep = Toggle(right, 0, () => offer.reparations = !offer.reparations);
+            bDis = Toggle(right, 1, () => offer.disarm = !offer.disarm);
+            var send = UIKit.Btn(right, "TEKLİFİ GÖNDER", Theme.BtnAccent, Send, 32); UIKit.Place((RectTransform)send.transform, 0.5f, 0, 0.5f, 0, 0, 16, 560, 110);
+        }
+
+        Button Toggle(RectTransform right, int col, System.Action act)
+        {
+            var b = UIKit.Btn(right, "", Theme.Btn, () => { act(); result.text = ""; Refresh(); }, 24);
+            UIKit.Place((RectTransform)b.transform, 0.5f, 0, 0.5f, 0, col * 254, 138, 244, 104);
+            return b;
+        }
+
+        public void ShowFor(string tag) { target = tag; offer = new PeaceOffer(); result.text = ""; Show(); }
+        public override void Show() { base.Show(); GameManager.I.SetModal(true); Refresh(); }
+        public override void Hide() { base.Hide(); GameManager.I.SetModal(false); }
+
+        void Send()
+        {
+            var me = Game.Player; var t = Game.C(target); if (t == null || !t.alive) { Hide(); return; }
+            string msg;
+            if (Peace.Propose(me, t, offer, out msg)) { Hide(); HUD.I.Toast(msg, 1); HUD.I.RefreshTop(); }
+            else result.text = msg;
+        }
+
+        static void Mark(Button b, string label, bool on)
+        {
+            UIKit.SetText(b, (on ? "✔ " : "") + label);
+            b.GetComponent<Image>().color = on ? Theme.BtnAccent : Theme.Btn;
+        }
+
+        public override void Refresh()
+        {
+            var me = Game.Player; var t = Game.C(target); if (me == null || t == null) return;
+            UIKit.ClearChildren(list);
+            foreach (var p in Peace.Claimable(me, t))
+            {
+                var pp = p; bool on = offer.demand.Contains(p.id); bool occ = p.controller != t.tag;
+                var b = UIKit.Btn(list, "", on ? Theme.BtnAccent : Theme.Btn, () => { if (!offer.demand.Remove(pp.id)) offer.demand.Add(pp.id); result.text = ""; Refresh(); }, 24);
+                UIKit.Item((RectTransform)b.transform, 70);
+                var n = UIKit.Label(b.transform, (on ? "✔ " : "") + p.name + (p.vp > 0 ? "  (ZP " + p.vp + ")" : ""), 25, Theme.Text, TextAnchor.MiddleLeft, FontStyle.Bold); UIKit.Stretch(n.rectTransform, 18, 0, 170, 0);
+                var s = UIKit.Label(b.transform, occ ? "İşgal altında" : "Sınır bölgesi", 19, occ ? Theme.Good : Theme.TextDim, TextAnchor.MiddleRight); UIKit.Stretch(s.rectTransform, 0, 0, 16, 0);
+            }
+            float lev = Peace.Leverage(me, t), cost = Peace.Cost(me, t, offer);
+            bool ok = Peace.Acceptable(me, t, offer);
+            info.text = "Karşı taraf: " + t.name + "\n\nPazarlık gücün: " + lev.ToString("0") + "\nTalep bedeli: " + cost.ToString("0") +
+                "\n\nSeçili eyalet: " + offer.demand.Count + (offer.Empty ? "\nTalep yok: beyaz barış (sınırlar savaş öncesine döner)." : "") +
+                "\n\nBeklenen yanıt: " + (ok ? "KABUL" : "RET");
+            info.color = ok ? Theme.Good : Theme.Text;
+            Mark(bPuppet, "Kukla devlet", offer.puppet);
+            Mark(bRep, "Tazminat\n(fabrika)", offer.reparations);
+            Mark(bDis, "Silahsızlandır", offer.disarm);
         }
     }
 

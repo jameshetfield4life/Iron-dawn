@@ -135,9 +135,55 @@ def make(tag):
         im,d=vs(['#006847','#ffffff','#ce1126']); disc(d,0.5,0.52,0.13,'#8a5a2b'); d.arc([0.41*w,0.34*h,0.59*w,0.72*h],10,170,fill='#2e6b30',width=S*4); return im
     if tag=='AFG':
         im,d=vs(['#111111','#c8102e','#007a36']); d.ellipse([0.42*w,0.38*h,0.58*w,0.62*h],outline='white',width=S*3); d.rectangle([0.47*w,0.46*h,0.53*w,0.58*h],fill='white'); return im
+    if tag=='BRA':
+        im,d=new('#009c3b'); d.polygon(P([(0.08,0.5),(0.5,0.08),(0.92,0.5),(0.5,0.92)]),fill='#ffdf00'); disc(d,0.5,0.5,0.22,'#002776'); d.arc([0.36*w,0.44*h,0.66*w,0.8*h],210,320,fill='white',width=S*3); return im
+    if tag=='ARG':
+        im,d=hs(['#74acdf','#ffffff','#74acdf']); disc(d,0.5,0.5,0.11,'#f6b40e'); return im
+    if tag=='CHL':
+        im,d=hs(['#ffffff','#d52b1e']); d.rectangle([0,0,h*0.5,h*0.5],fill='#0039a6'); star(d,0.167,0.25,0.15,'#ffffff'); return im
+    if tag=='PER': return vs(['#d91023','#ffffff','#d91023'])[0]
+    if tag=='COL': return hs(['#fcd116','#003893','#ce1126'],[2,1,1])[0]
+    if tag=='VEN':
+        im,d=hs(['#ffcc00','#00247d','#cf142b'])
+        for k in range(7): a=math.radians(200+k*23.3); star(d,0.5+0.19*math.cos(a)*h/w,0.62+0.19*math.sin(a),0.035,'#ffffff')
+        return im
+    if tag=='BOL': return hs(['#d52b1e','#f9e300','#007934'])[0]
+    if tag=='PAR':
+        im,d=hs(['#d52b1e','#ffffff','#0038a8']); disc(d,0.5,0.5,0.12,'#2e7d32'); disc(d,0.5,0.5,0.09,'#ffffff'); star(d,0.5,0.5,0.06,'#f6c700'); return im
+    if tag=='URU':
+        im,d=new('#ffffff')
+        for k in (1,3,5,7): d.rectangle([0,h*k/9,w,h*(k+1)/9],fill='#0038a8')
+        d.rectangle([0,0,h*5/9,h*5/9],fill='white'); disc(d,0.185,0.278,0.16,'#f6b40e'); return im
+    if tag=='ECU':
+        im,d=hs(['#ffdd00','#034ea2','#ed1c24'],[2,1,1]); disc(d,0.5,0.5,0.13,'#7a5a2b'); return im
+    if tag=='CUB':
+        im,d=hs(['#002a8f','#ffffff','#002a8f','#ffffff','#002a8f']); d.polygon(P([(0,0),(0.43,0.5),(0,1)]),fill='#cf142b'); star(d,0.14,0.5,0.13,'#ffffff'); return im
+    if tag=='HAI': return hs(['#00209f','#d21034'])[0]
+    if tag=='CEN':
+        im,d=hs(['#0047ab','#ffffff','#0047ab']); d.polygon(P([(0.5,0.38),(0.57,0.6),(0.43,0.6)]),fill='#d4a017'); return im
+    if tag=='LIB':
+        im,d=new('#bf0a30')
+        for k in (1,3,5,7,9): d.rectangle([0,h*k/11,w,h*(k+1)/11],fill='white')
+        d.rectangle([0,0,h*5/11,h*5/11],fill='#002868'); star(d,0.15,0.23,0.14,'#ffffff'); return im
+    if tag=='SAF':
+        im,d=hs(['#ff7518','#ffffff','#00308f']); d.rectangle([0.43*w,0.4*h,0.48*w,0.6*h],fill='#c8102e'); d.rectangle([0.48*w,0.4*h,0.53*w,0.6*h],fill='#007a3d'); d.rectangle([0.53*w,0.4*h,0.58*w,0.6*h],fill='#111111'); return im
+    if tag in ('AST','NZL'):
+        im,d=new('#012169'); im.paste(union_jack(w//2,h//2),(0,0))
+        if tag=='AST':
+            star(d,0.25,0.76,0.15,'#ffffff',n=7,inner=0.45)
+            for x,y in ((0.75,0.17),(0.62,0.44),(0.87,0.38),(0.75,0.82)): star(d,x,y,0.075,'#ffffff',n=7,inner=0.45)
+        else:
+            for x,y in ((0.74,0.2),(0.63,0.47),(0.85,0.43),(0.74,0.8)): star(d,x,y,0.085,'#ffffff'); star(d,x,y,0.055,'#c8102e')
+        return im
+    if tag=='SIA':
+        return hs(['#a51931','#f4f5f8','#2d2a4a','#f4f5f8','#a51931'],[1,1,2,1,1])[0]
+    if tag=='YEM':
+        im,d=new('#c8102e'); d.rectangle([0.3*w,0.7*h,0.7*w,0.74*h],fill='white')
+        for x,y in ((0.5,0.25),(0.33,0.4),(0.67,0.4),(0.38,0.6),(0.62,0.6)): star(d,x,y,0.07,'#ffffff')
+        return im
     raise SystemExit('bayrak yok: '+tag)
 
-TAGS="GER SOV ENG FRA ITA TUR POL SPA POR IRE SWE NOR DEN NED BEL SWI FIN EST LAT LIT CZE SLO HUN ROM YUG BUL GRE ALB EGY IRQ IRN SAU USA JAP CHI MAN MON CAN MEX AFG".split()
+TAGS="GER SOV ENG FRA ITA TUR POL SPA POR IRE SWE NOR DEN NED BEL SWI FIN EST LAT LIT CZE SLO HUN ROM YUG BUL GRE ALB EGY IRQ IRN SAU USA JAP CHI MAN MON CAN MEX AFG BRA ARG CHL PER COL VEN BOL PAR URU ECU CUB HAI CEN LIB SAF AST NZL SIA YEM".split()
 out=sys.argv[1]; os.makedirs(out,exist_ok=True)
 sheet=Image.new('RGB',(8*(W+8),((len(TAGS)+7)//8)*(H+22)),'#333333'); sd=ImageDraw.Draw(sheet)
 for i,t in enumerate(TAGS):

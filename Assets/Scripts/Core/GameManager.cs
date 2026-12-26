@@ -23,7 +23,6 @@ namespace IronDawn
         bool modal;
         float acc;
         MapRenderer map; MapCamera cam; UnitVisuals units; UIManager ui;
-        bool endShown;
         static readonly float[] Interval = { 9999f, 1.1f, 0.5f, 0.2f, 0.07f };
 
         void Awake() { I = this; }
@@ -46,7 +45,7 @@ namespace IronDawn
             map = new GameObject("Map").AddComponent<MapRenderer>();
             map.Build();
             cam = new GameObject("CamRig").AddComponent<MapCamera>();
-            cam.Init(); cam.autoOrbit = true; cam.FocusOn(MapData.PixelToWorld(MapData.W * 0.5f, MapData.H * 0.5f), 70f);
+            cam.Init(); cam.autoOrbit = true; cam.FocusOn(Game.provs[Game.C("GER").capital].pos, 70f);
             cam.OnTap = HandleTap;
             units = new GameObject("UnitVisuals").AddComponent<UnitVisuals>();
             units.Init();
@@ -66,10 +65,11 @@ namespace IronDawn
         }
 
         // ---------- oyun baslat ----------
-        public void StartNewGame(string tag)
+        public void StartNewGame(string tag, bool historical = true)
         {
-            Game.NewGame(tag);
+            Game.NewGame(tag, historical);
             AfterLoad();
+            if (!historical) Alternate.ShowIntro();
             HUD.I.Toast("Oyun duraklatıldı. Hazır olunca hız tuşuna bas.", 0);
         }
 
@@ -86,7 +86,7 @@ namespace IronDawn
             map.RefreshAll(); map.RebuildCities(); map.SetSelected(0);
             ui.HideAll();
             Game.inGame = true;
-            endShown = false; speed = 0; modal = false;
+            speed = 0; modal = false;
             cam.autoOrbit = false;
             var cap = Game.provs[Game.Player.capital];
             cam.FocusOn(cap.pos, 38f);
@@ -99,7 +99,7 @@ namespace IronDawn
             ui.hud.SetVisible(false); ui.HideAll();
             Game.NewGame("GER"); Game.inGame = false;
             Selection.Clear(); units.Clear(); units.ResetMats(); map.RefreshAll(); map.SetSelected(0);
-            cam.autoOrbit = true; cam.FocusOn(MapData.PixelToWorld(MapData.W * 0.5f, MapData.H * 0.5f), 70f);
+            cam.autoOrbit = true; cam.FocusOn(Game.provs[Game.C("GER").capital].pos, 70f);
             ui.main.Show();
         }
 
@@ -136,15 +136,6 @@ namespace IronDawn
             float iv = Interval[speed]; int n = 0;
             while (acc >= iv && n < 4) { acc -= iv; Sim.Tick(); n++; }
             if (acc > iv * 4) acc = 0;
-            if (!endShown && Game.date >= new DateTime(1946, 1, 1)) { endShown = true; speed = 0; ShowEnd(); }
-        }
-
-        void ShowEnd()
-        {
-            var me = Game.Player; int vp = 0; foreach (var p in Game.provs) if (p != null && p.controller == me.tag) vp += p.vp;
-            var ge = new GameEvent { id = "end", title = "1946 - Savaş Sona Erdi", desc = me.name + " olarak 1 Ocak 1946'ya ulaştınız.\nKontrolünüzdeki zafer puanı: " + vp + "\nTümen sayısı: " + Game.DivisionCount(me.tag) + "\n\nİsterseniz oyunu sürdürebilirsiniz." };
-            ge.Opt("Devam et");
-            Game.RaisePopup(ge, me);
         }
     }
 }

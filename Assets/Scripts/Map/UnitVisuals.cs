@@ -27,7 +27,7 @@ namespace IronDawn
         class View
         {
             public Division d; public GameObject root; public Transform[] bodies; public GameObject[] flashes; public float phase;
-            public Vector3 pos; public float yawAngle; public int slot;
+            public Vector3 pos; public float yawAngle; public bool rep;
             public MeshFilter[] filters; public Transform flag; public bool atSea;
         }
 
@@ -140,8 +140,9 @@ namespace IronDawn
         {
             var v = new View { d = d, phase = UnityEngine.Random.value * 6.28f };
             v.root = new GameObject("Div" + d.id); v.root.transform.SetParent(holder, false);
-            Mesh mesh; int n; 
-            switch (d.type) { case UnitType.Infantry: mesh = ModelFactory.Soldier(d.owner); n = 4; break; case UnitType.Armor: mesh = ModelFactory.Tank(); n = 2; break; case UnitType.Navy: mesh = ModelFactory.Warship(); n = 2; break; default: mesh = ModelFactory.Plane(); n = 2; break; }
+            Mesh mesh; int n = 1; // eyalet basina tek model: ust uste binme olmaz
+            
+            switch (d.type) { case UnitType.Infantry: mesh = ModelFactory.Soldier(d.owner); break; case UnitType.Armor: mesh = ModelFactory.Tank(); break; case UnitType.Navy: mesh = ModelFactory.Warship(); break; default: mesh = ModelFactory.Plane(); break; }
             v.bodies = new Transform[n]; v.flashes = new GameObject[n]; v.filters = new MeshFilter[n];
             var mat = MatFor(d.owner);
             for (int i = 0; i < n; i++)
@@ -166,21 +167,34 @@ namespace IronDawn
             return v;
         }
 
+        // her eyalette (hava ayri) yalnizca bir temsilci birlik modeli gosterilir
+        static float RepScore(Division d)
+        {
+            return (d.selected ? 1000f : 0f) + (d.fighting ? 500f : 0f) + (d.path.Count > 0 ? 250f : 0f) + (d.owner == Game.playerTag ? 100f : 0f)
+                + (d.type == UnitType.Armor ? 20f : 0f) - d.id * 0.0001f;
+        }
+
         void Sync()
         {
             resync = false;
-            var alive = new HashSet<int>();
-            var slots = new Dictionary<long, int>();
+            var best = new Dictionary<int, Division>();
             foreach (var d in Game.divisions)
             {
-                alive.Add(d.id);
-                View v;
-                if (!views.TryGetValue(d.id, out v)) { v = Create(d); views[d.id] = v; v.pos = Game.provs[d.prov].pos; }
-                long key = d.prov * 1000L + (d.owner.GetHashCode() & 255);
-                int s; slots.TryGetValue(key, out s); v.slot = s; slots[key] = s + 1;
+                int key = d.prov * 2 + (d.type == UnitType.Air ? 1 : 0);
+                Division o; if (!best.TryGetValue(key, out o) || RepScore(d) > RepScore(o)) best[key] = d;
             }
+            var reps = new HashSet<int>(); foreach (var d in best.Values) reps.Add(d.id);
+            var alive = new HashSet<int>();
+            foreach (var d in Game.divisions) alive.Add(d.id);
+            foreach (var d in best.Values)
+                if (!views.ContainsKey(d.id)) { var nv = Create(d); views[d.id] = nv; nv.pos = Game.provs[d.prov].pos; }
             var rem = new List<int>();
-            foreach (var kv in views) if (!alive.Contains(kv.Key)) rem.Add(kv.Key);
+            foreach (var kv in views)
+            {
+                kv.Value.rep = reps.Contains(kv.Key);
+                if (!alive.Contains(kv.Key)) rem.Add(kv.Key);
+                else if (!kv.Value.rep) kv.Value.root.SetActive(false);
+            }
             foreach (var id in rem) { Destroy(views[id].root); views.Remove(id); }
         }
 
@@ -195,7 +209,8 @@ namespace IronDawn
             foreach (var v in views.Values)
             {
                 var d = v.d; var p = Game.provs[d.prov];
-                bool vis = show && v.slot < 2; // eyalet basina ulke icin en fazla 2 model grubu
+                bool vis = show && v.rep;
+                bool was = v.root.activeSelf;
                 v.root.SetActive(vis);
                 if (!vis) continue;
                 Vector3 basePos = p.pos; Vector3 dir = Vector3.zero;
@@ -203,13 +218,15 @@ namespace IronDawn
                 {
                     var q = Game.provs[d.path[0]];
                     float pr = d.fighting ? 0.85f : d.prog;
-                    basePos = Vector3.Lerp(p.pos, q.pos, Mathf.Clamp01(pr));
                     dir = q.pos - p.pos;
+                    // dunya kenarindan gecislerde haritayi boydan boya katetme
+                    if (Mathf.Abs(dir.x) < MapData.W * MapData.Scale * 0.5f) basePos = Vector3.Lerp(p.pos, q.pos, Mathf.Clamp01(pr));
+                    else dir.x = -dir.x;
                 }
-                int col = v.slot % 3, row = v.slot / 3;
-                Vector3 off = new Vector3((col - 0.5f) * 2.2f, 0, -row * 1.5f - 0.3f) * scale;
-                Vector3 target = basePos + off;
+                Vector3 target = basePos;
+                if (!p.IsSea && d.type != UnitType.Air) target = ModelFactory.ClearOfCity(target, 0.4f);
                 target.y = MapData.SurfaceY(target);
+                if (!was || (v.pos - target).sqrMagnitude > 100f) v.pos = target;
                 v.pos = Vector3.Lerp(v.pos, target, 1f - Mathf.Exp(-6f * Time.deltaTime));
                 bool atSea = p.IsSea && d.type != UnitType.Navy && d.type != UnitType.Air;
                 if (atSea != v.atSea)
@@ -221,7 +238,7 @@ namespace IronDawn
                 }
                 if (p.IsSea) v.pos.y = 0f;
                 v.root.transform.position = v.pos;
-                v.root.transform.localScale = Vector3.one * scale * 0.55f;
+                v.root.transform.localScale = Vector3.one * scale * (d.type == UnitType.Infantry ? 0.85f : 0.65f);
                 bool moving = d.path.Count > 0 && !d.fighting;
                 if (dir.sqrMagnitude > 0.01f) v.yawAngle = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
                 else if (d.fighting) v.yawAngle = 0f;
@@ -231,31 +248,29 @@ namespace IronDawn
                     if (atSea || d.type == UnitType.Navy)
                     {
                         float bobS = Mathf.Sin(t * 1.6f + v.phase + i * 2f);
-                        b.localPosition = new Vector3(atSea ? 0f : (i - 0.5f) * 1.3f, bobS * 0.04f, atSea ? 0f : -i * 0.9f);
+                        b.localPosition = new Vector3(0f, bobS * 0.04f, 0f);
                         b.localRotation = Quaternion.Euler(bobS * 1.5f, v.yawAngle, 0);
                     }
                     else if (d.type == UnitType.Infantry)
                     {
-                        float ox = (i % 2 - 0.5f) * 0.9f, oz = (i / 2 - 0.5f) * 0.9f;
                         float bob = moving ? Mathf.Abs(Mathf.Sin(t * 9f + v.phase + i)) * 0.12f : 0f;
-                        b.localPosition = new Vector3(ox, bob, oz); b.localRotation = Quaternion.Euler(0, v.yawAngle, 0);
+                        b.localPosition = new Vector3(0f, bob, 0f); b.localRotation = Quaternion.Euler(0, v.yawAngle, 0);
                     }
                     else if (d.type == UnitType.Armor)
                     {
-                        float ox = (i - 0.5f) * 1.8f;
-                        b.localPosition = new Vector3(ox, 0, 0); b.localRotation = Quaternion.Euler(0, v.yawAngle, 0);
+                        b.localPosition = Vector3.zero; b.localRotation = Quaternion.Euler(0, v.yawAngle, 0);
                     }
                     else
                     {
                         float a = t * 0.9f + v.phase + i * 3.14f;
-                        float r = moving ? 0f : 2.2f;
+                        float r = moving ? 0f : 1.4f;
                         b.localPosition = new Vector3(Mathf.Cos(a) * r, 3.2f + Mathf.Sin(t * 2f + i) * 0.2f, Mathf.Sin(a) * r);
                         b.localRotation = moving ? Quaternion.Euler(0, v.yawAngle, 0) : Quaternion.Euler(0, -a * Mathf.Rad2Deg, 12f);
                     }
                     bool shoot = !atSea && d.fighting && d.type != UnitType.Air && ((int)(t * 8f + v.phase * 3f + i * 2) % 3 == 0);
                     if (v.flashes[i].activeSelf != shoot) v.flashes[i].SetActive(shoot);
                 }
-                if (v.flag != null) v.flag.localPosition = new Vector3(-1.3f, 0f, 0.6f);
+                if (v.flag != null) v.flag.localPosition = new Vector3(-0.8f, d.type == UnitType.Air ? 2.4f : 0f, 0.3f);
             }
             UpdatePathLine();
         }

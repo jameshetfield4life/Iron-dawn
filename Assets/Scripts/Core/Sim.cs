@@ -28,14 +28,14 @@ namespace IronDawn
             int day = (int)(Game.date - new DateTime(1939, 1, 1)).TotalDays;
             if (day % 3 == 0) for (int i = 0; i < Game.countries.Count; i++) if (Game.countries[i].alive) CheckCapitulation(Game.countries[i]);
             Liberate();
-            Historical.Run();
+            if (Game.historical) Historical.Run(); else Alternate.Daily();
             Events.CheckTriggers();
             for (int i = 0; i < Game.countries.Count; i++)
             {
                 var c = Game.countries[i];
                 if (c.alive && c.ai && (day + i) % 3 == 0) AI.Think(c);
             }
-            if (Game.date.Day == 1) Monthly();
+            if (Game.date.Day == 1) { Monthly(); Peace.AiOffers(); }
             Game.RaiseDay();
         }
 
@@ -348,12 +348,12 @@ namespace IronDawn
             foreach (var a in used)
             {
                 var c = Game.C(a.owner);
-                pa += a.Atk * (0.5f + 0.5f * a.org / a.MaxOrg) * (a.strength / 100f) * (1f + c.Mod("army_attack")) * TerrainAtk(prov.terrain, a.type) * (c.ai && a.owner == "GER" && Game.date.Year < 1942 ? 1.4f : 1f) * (a.seaMove && a.type != UnitType.Navy ? (prov.IsSea ? 0.2f : 0.6f) : 1f);
+                pa += a.Atk * (0.5f + 0.5f * a.org / a.MaxOrg) * (a.strength / 100f) * (1f + c.Mod("army_attack")) * TerrainAtk(prov.terrain, a.type) * (Game.historical && c.ai && a.owner == "GER" && Game.date.Year < 1942 ? 1.4f : 1f) * (Game.historical && c.ai && a.owner == "SOV" && Game.date.Year < 1943 ? 0.65f : 1f) * (a.seaMove && a.type != UnitType.Navy ? (prov.IsSea ? 0.2f : 0.6f) : 1f);
             }
             foreach (var d in defUsed)
             {
                 var c = Game.C(d.owner);
-                pd += d.Def * (0.5f + 0.5f * d.org / d.MaxOrg) * (d.strength / 100f) * (1f + c.Mod("army_defense")) * (c.ai && d.owner == "GER" && Game.date.Year < 1942 ? 1.3f : 1f) * (c.ai && d.owner == "FRA" && Game.date.Year == 1940 ? 0.75f : 1f) * (prov.owner == d.owner && d.owner == "CHI" ? 1.9f : (prov.owner == d.owner && d.owner == "SOV" && Game.date.Year >= 1941 ? 1.35f : 1f)) * TerrainDef(prov.terrain) * (prov.IsSea && d.type != UnitType.Navy ? 0.3f : 1f);
+                pd += d.Def * (0.5f + 0.5f * d.org / d.MaxOrg) * (d.strength / 100f) * (1f + c.Mod("army_defense")) * (Game.historical && c.ai && d.owner == "GER" && Game.date.Year < 1942 ? 1.3f : 1f) * (Game.historical && c.ai && d.owner == "FRA" && Game.date.Year == 1940 ? 0.75f : 1f) * (Game.historical && c.ai && prov.owner == d.owner && (d.owner == "ENG" || (d.owner == "ITA" && Game.date.Year < 1943)) ? 1.6f : prov.owner == d.owner && d.owner == "CHI" ? 1.9f : (prov.owner == d.owner && d.owner == "SOV" && Game.date.Year >= 1941 ? 1.35f : 1f)) * TerrainDef(prov.terrain) * (prov.IsSea && d.type != UnitType.Navy ? 0.3f : 1f);
             }
             pa *= AirBonus(attOwners, t, attProvs);
             pd *= AirBonus(defOwners, t, null);
@@ -469,6 +469,7 @@ namespace IronDawn
             if (a == d || !a.alive || !d.alive) return "Geçersiz hedef.";
             if (a.atWar.Contains(d.tag)) return "Zaten savaştasınız.";
             if (Game.Allied(a.tag, d.tag)) return "Aynı ittifaktasınız.";
+            if (a.cooldowns.ContainsKey("truce_" + d.tag)) return "Ateşkes sürüyor (" + a.cooldowns["truce_" + d.tag] + " gün).";
             if (a.ideology == Ideology.Democracy && !a.Has("total_war") && a.warSupport < 0.25f && !d.atWar.Contains(a.tag))
                 return "Savaş desteği yetersiz (en az %25 gerekli).";
             return null;
@@ -510,7 +511,7 @@ namespace IronDawn
             a.atWar.Add(b.tag); b.atWar.Add(a.tag);
         }
 
-        public static void MakePeace(Country a, Country b)
+        public static void MakePeace(Country a, Country b, bool notify = true)
         {
             a.atWar.Remove(b.tag); b.atWar.Remove(a.tag);
             foreach (var p in Game.provs)
@@ -520,7 +521,7 @@ namespace IronDawn
                 else if (p.controller == b.tag && p.owner == a.tag) { p.controller = a.tag; Game.RaiseProvince(p.id); }
             }
             ExpelTrespassers();
-            Game.Notify(a.name + " ve " + b.name + " arasında barış yapıldı.", 0);
+            if (notify) Game.Notify(a.name + " ve " + b.name + " arasında barış yapıldı.", 0);
         }
 
         public static void ExpelTrespassers()
@@ -567,15 +568,6 @@ namespace IronDawn
                 if (p.owner == a.tag && p.controller != a.tag && Game.Allied(b.tag, p.controller)) s -= v;
             }
             return s;
-        }
-
-        public static bool ProposePeace(Country from, Country to, out string msg)
-        {
-            float myScore = WarScore(to, from);   // karsi tarafin avantaji
-            if (myScore > 3f || to.warSupport > 0.7f && myScore > -3f)
-            { msg = to.name + " barışı reddetti: kendini galip görüyor."; return false; }
-            MakePeace(from, to);
-            msg = "Barış yapıldı."; return true;
         }
 
         public static bool ProposeAlliance(Country from, Country to, out string msg)
@@ -644,7 +636,7 @@ namespace IronDawn
             Fixups();
         }
 
-        static void Fixups()
+        public static void Fixups()
         {
             foreach (var c in Game.countries)
             {
@@ -681,6 +673,13 @@ namespace IronDawn
             Game.RaiseDied(c);
         }
 
+        static bool HomeLand(Country c, Province p)
+        {
+            var cap = Game.provs[c.capital];
+            float dx = MapData.WrapDx(p.pos.x - cap.pos.x), dz = p.pos.z - cap.pos.z;
+            return p.baseTag == c.tag && (c.tag == "SOV" || c.tag == "USA" || c.tag == "CHI" || dx * dx + dz * dz < 45f * 45f);
+        }
+
         static void CheckCapitulation(Country c)
         {
             if (c.atWar.Count == 0) return;
@@ -689,7 +688,8 @@ namespace IronDawn
             {
                 var p = Game.provs[i];
                 if (p.owner != c.tag) continue;
-                float v = Mathf.Max(1f, p.vp); total += v;
+                // somurgeler teslim olma hesabina cok az etki eder
+                float v = Mathf.Max(1f, p.vp) * (HomeLand(c, p) ? 1f : 0.1f); total += v;
                 if (p.controller != c.tag && Game.AtWar(c.tag, p.controller)) lost += v;
             }
             if (total <= 0f) { Kill(c, false); return; }
@@ -698,8 +698,9 @@ namespace IronDawn
             float frac = lost / total;
             // genis ulkeler derinlige cekilerek direnir
             bool deep = c.tag == "CHI" || c.tag == "SOV" || c.tag == "USA";
-            if (c.tag == "CHI" && Game.date.Year < 1943) return;
-            if (deep ? frac >= (c.tag == "CHI" ? 0.95f : 0.82f) : ((capLost && frac >= 0.4f) || frac >= 0.8f)) Capitulate(c);
+            if (c.tag == "CHI" && Game.historical && Game.date.Year < 1943) return;
+            bool core = c.tag == "GER" || c.tag == "ITA" || c.tag == "ENG"; // sanayi gucleri daha uzun direnir
+            if (deep ? frac >= (c.tag == "CHI" ? 0.95f : 0.82f) : core ? ((capLost && frac >= 0.65f) || frac >= 0.85f) : ((capLost && frac >= 0.4f) || frac >= 0.8f)) { if (!Peace.Conference(c)) Capitulate(c); }
         }
 
         public static void Capitulate(Country c)

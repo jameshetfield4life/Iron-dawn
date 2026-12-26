@@ -56,7 +56,7 @@ namespace IronDawn
             }
             // tumen tavani: telefonu yormamak ve sonsuz orduyu onlemek icin
             var def = CountryDefs.Get(c.tag);
-            int cap2 = Mathf.Min(110, Mathf.Max(def.inf + def.arm + def.air, 10 + c.mil * 3));
+            int cap2 = Mathf.Min(80, Mathf.Max(def.inf + def.arm + def.air, 10 + c.mil * 3));
             for (int t = 0; t < 3; t++)
             {
                 int guard = 0;
@@ -96,19 +96,19 @@ namespace IronDawn
 
         static void ConsiderWar(Country c)
         {
-            if (Game.date < new DateTime(1939, 9, 1)) return;
+            if (Game.date < new DateTime(1939, Game.historical ? 9 : 5, 1)) return;
             var def = CountryDefs.Get(c.tag);
             bool aggr = def.aggressive || (c.major && c.ideology != Ideology.Democracy);
             if (!aggr || c.atWar.Count >= 2) return;
             // buyuk guclerin ilk yil savaslari tarihsel senaryodan gelir
-            if (c.major && Game.date.Year < 1943) return;
-            if (R.NextDouble() > 0.012) return;
+            if (c.major && Game.historical && Game.date.Year < 1943) return;
+            if (R.NextDouble() > (Game.historical ? 0.012 : (c.major ? 0.03 : 0.012))) return;
             foreach (var rt in def.rivals)
             {
                 var t = Game.C(rt);
                 if (t == null || !t.alive || Game.Allied(c.tag, rt) || c.atWar.Contains(rt)) continue;
                 if (c.Has("ger_sov_pact") && t.Has("ger_sov_pact")) continue;
-                if (Game.Power(c) < FactionPower(t) * 1.4f) continue;
+                if (Game.Power(c) < FactionPower(t) * (Game.historical ? 1.4f : 1.1f)) continue;
                 if (!Adjacent(c, rt)) continue;
                 if (Sim.CanDeclare(c, t) != null) continue;
                 Sim.DeclareWar(c, t);
@@ -124,7 +124,7 @@ namespace IronDawn
             int budget = c.major ? 24 : 12;
             bool war = c.atWar.Count > 0;
             // tuhaf savas: Fransa ve Ingiltere 10 Mayis 1940'tan once Almanya'ya saldirmaz
-            bool phony = Game.date < new DateTime(1940, 5, 10);
+            bool phony = Game.historical && Game.date < new DateTime(1940, 5, 10);
             foreach (var d in mine)
             {
                 if (budget-- <= 0) break;
@@ -173,7 +173,7 @@ namespace IronDawn
         // Bati demokrasileri 1942'den once Alman anavatanina yurumez (sadece savunur / geri alir)
         static bool Cautious(Country c, Province p)
         {
-            return (c.tag == "FRA" || c.tag == "ENG") && Game.date.Year < 1942 && p.owner == "GER";
+            return Game.historical && (c.tag == "FRA" || c.tag == "ENG") && Game.date.Year < 1943 && (p.owner == "GER" || p.owner == "ITA");
         }
 
         static bool ChinaFront(string a, string b)

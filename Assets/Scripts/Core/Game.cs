@@ -17,6 +17,8 @@ namespace IronDawn
         public static int nextDivId = 1;
         public static bool inGame;
         public static bool gameOver;
+        public static bool historical = true;
+        public static bool HasPopup { get { return OnPopupEvent != null; } }
         public static Dictionary<string, int> unitCounter = new Dictionary<string, int>();
         public static HashSet<string> firedEvents = new HashSet<string>();
         public static HashSet<string> doneScripts = new HashSet<string>();
@@ -81,12 +83,13 @@ namespace IronDawn
         }
 
         // ---------- yeni oyun ----------
-        public static void NewGame(string player)
+        public static void NewGame(string player, bool isHistorical = true)
         {
             MapData.Load();
             date = new DateTime(1939, 1, 1);
             playerTag = player;
-            rng = new System.Random(1939);
+            historical = isHistorical;
+            rng = new System.Random(isHistorical ? 1939 : Environment.TickCount);
             nextDivId = 1; gameOver = false;
             divisions.Clear(); factions.Clear(); countries.Clear(); byTag.Clear();
             unitCounter.Clear(); firedEvents.Clear(); doneScripts.Clear();
@@ -144,6 +147,7 @@ namespace IronDawn
                 var c = C(def.tag); if (c == null || !c.alive) continue;
                 SpawnStart(c, def);
             }
+            if (!historical) Alternate.Setup();
             Sim.RecalcFactories();
             inGame = true;
         }
@@ -189,6 +193,8 @@ namespace IronDawn
                 foreach (int n in p.nb) { var q = provs[n]; if (q.owner != c.tag && Array.IndexOf(def.rivals, q.owner) >= 0) { w += 5f; break; } }
                 foreach (int n in p.sea) { var q = provs[n]; if (q.owner != c.tag && Array.IndexOf(def.rivals, q.owner) >= 0) { w += 2f; break; } }
                 if (p.id == c.capital) w += 4f;
+                // uzak somurgelerde yalnizca kucuk garnizonlar
+                else if (c.capital > 0 && Pathfinder.Dist(p, provs[c.capital]) > 420f) w *= 0.12f;
                 weights.Add(w);
             }
             for (int i = 0; i < def.inf; i++) Sim.NewDivision(c.tag, UnitType.Infantry, PickWeighted(own, weights));

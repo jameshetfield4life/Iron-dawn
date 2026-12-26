@@ -75,7 +75,7 @@ namespace IronDawn
         public float MaxOrg { get { return type == UnitType.Infantry ? 60f : (type == UnitType.Armor ? 45f : (type == UnitType.Navy ? 70f : 50f)); } }
         public float Atk { get { return type == UnitType.Infantry ? 11f : (type == UnitType.Armor ? 28f : (type == UnitType.Navy ? 26f : 16f)); } }
         public float Def { get { return type == UnitType.Infantry ? 17f : (type == UnitType.Armor ? 13f : (type == UnitType.Navy ? 24f : 7f)); } }
-        public float SpeedPx { get { return type == UnitType.Infantry ? 12f : (type == UnitType.Armor ? 24f : (type == UnitType.Navy ? 55f : 70f)); } }
+        public float SpeedPx { get { return type == UnitType.Infantry ? 11f : (type == UnitType.Armor ? 22f : (type == UnitType.Navy ? 55f : 70f)); } }
     }
 
     public class Country

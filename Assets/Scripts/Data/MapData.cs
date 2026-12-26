@@ -10,7 +10,7 @@ namespace IronDawn
         public static ushort[] ids;       // satir-major, y=0 kuzey
         public static byte[] heights;     // HW*HH, 4x dusuk cozunurluk
         public const float Scale = 0.1f;  // piksel basina dunya birimi
-        public const float HeightScale = 1.7f;
+        public const float HeightScale = 1.55f;
         public const float LandBase = 0.12f;
 
         static bool[] sea;
@@ -75,6 +75,9 @@ namespace IronDawn
             float a = heights[y0 * HW + x0], b = heights[y0 * HW + x0 + 1], c = heights[(y0 + 1) * HW + x0], d = heights[(y0 + 1) * HW + x0 + 1];
             return Mathf.Lerp(Mathf.Lerp(a, b, tx), Mathf.Lerp(c, d, tx), ty) / 255f;
         }
+
+        // dunya sarmasi: dogu-bati kenarlari komsudur
+        public static float WrapDx(float dx) { if (dx > W * 0.5f) dx -= W; else if (dx < -W * 0.5f) dx += W; return dx; }
 
         public static float SurfaceY(Vector3 w)
         {

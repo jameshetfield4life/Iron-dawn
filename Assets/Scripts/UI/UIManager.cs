@@ -16,6 +16,7 @@ namespace IronDawn
         public ProductionScreen production;
         public DiplomacyScreen diplomacy;
         public DecisionsScreen decisions;
+        public PeaceScreen peace;
         public EventPopup eventPopup;
         public Canvas canvas;
 
@@ -32,14 +33,15 @@ namespace IronDawn
             production = new ProductionScreen(canvas.transform);
             diplomacy = new DiplomacyScreen(canvas.transform);
             decisions = new DecisionsScreen(canvas.transform);
+            peace = new PeaceScreen(canvas.transform);
             pause = new PauseScreen(canvas.transform);
             eventPopup = new EventPopup(canvas.transform);
-            foreach (var s in new ScreenBase[] { main, select, focus, production, diplomacy, decisions, pause, eventPopup }) s.root.SetActive(false);
+            foreach (var s in new ScreenBase[] { main, select, focus, production, diplomacy, decisions, peace, pause, eventPopup }) s.root.SetActive(false);
         }
 
         public void HideAll()
         {
-            foreach (var s in new ScreenBase[] { main, select, focus, production, diplomacy, decisions, pause }) s.root.SetActive(false);
+            foreach (var s in new ScreenBase[] { main, select, focus, production, diplomacy, decisions, peace, pause }) s.root.SetActive(false);
         }
 
         // ortak modal cerceve
@@ -85,7 +87,7 @@ namespace IronDawn
             bSfx = UIKit.IconBtn(col.transform, "sound", "Ses: Açık", Theme.Btn, () => { Sfx.ToggleSound(); if (DevTools.SoundTap()) Sfx.ToggleSound(); Refresh(); }, 46); UIKit.Place((RectTransform)bSfx.transform, 0.5f, 1, 0.5f, 1, -158, -558, 304, 112);
             bMus = UIKit.IconBtn(col.transform, "music", "Müzik: Açık", Theme.Btn, () => { Sfx.ToggleMusic(); Refresh(); }, 46); UIKit.Place((RectTransform)bMus.transform, 0.5f, 1, 0.5f, 1, 158, -558, 304, 112);
             var b3 = UIKit.Btn(col.transform, "Çıkış", Theme.BtnDanger, () => Application.Quit(), 30); UIKit.Place((RectTransform)b3.transform, 0.5f, 1, 0.5f, 1, 0, -686, 620, 80);
-            var v = UIKit.Label(col.transform, "v0.2.1  ·  Almanya ve Türkiye tam odak ağaçlarıyla", 19, Theme.TextDim, TextAnchor.MiddleCenter); UIKit.Place(v.rectTransform, 0.5f, 0, 0.5f, 0, 0, 14, 740, 30);
+            var v = UIKit.Label(col.transform, "v0.3.0  ·  Tüm dünya  ·  8 özel odak ağacı", 19, Theme.TextDim, TextAnchor.MiddleCenter); UIKit.Place(v.rectTransform, 0.5f, 0, 0.5f, 0, 0, 14, 740, 30);
         }
 
         public override void Refresh()
@@ -99,7 +101,7 @@ namespace IronDawn
     // ===================== ULKE SECIMI =====================
     public class CountrySelectScreen : ScreenBase
     {
-        string chosen = "GER";
+        string chosen = "GER"; bool historical = true; Button bHist, bAlt;
         RectTransform list; Text detail; Text title; RawImage flag; Button start;
         public CountrySelectScreen(Transform parent)
         {
@@ -113,9 +115,11 @@ namespace IronDawn
             flag = UIKit.Flag(right.transform, chosen, 204, 136); UIKit.PlaceFlag(flag, 0.5f, 1, 0.5f, 1, 0, -16, 204, 136);
             title = UIKit.Label(right.transform, "", 38, Theme.Text, TextAnchor.MiddleCenter, FontStyle.Bold); UIKit.Place(title.rectTransform, 0.5f, 1, 0.5f, 1, 0, -158, 640, 50);
             title.resizeTextForBestFit = true; title.resizeTextMinSize = 22; title.resizeTextMaxSize = 38;
-            detail = UIKit.Label(right.transform, "", 23, Theme.Text, TextAnchor.UpperLeft); UIKit.Stretch(detail.rectTransform, 24, 140, 24, 214);
+            detail = UIKit.Label(right.transform, "", 23, Theme.Text, TextAnchor.UpperLeft); UIKit.Stretch(detail.rectTransform, 24, 232, 24, 214);
+            bHist = UIKit.Btn(right.transform, "Gerçek Senaryo", Theme.Btn, () => { historical = true; Build(); }, 26); UIKit.Place((RectTransform)bHist.transform, 0.5f, 0, 0.5f, 0, -142, 138, 276, 84);
+            bAlt = UIKit.Btn(right.transform, "Alternatif Senaryo", Theme.Btn, () => { historical = false; Build(); }, 26); UIKit.Place((RectTransform)bAlt.transform, 0.5f, 0, 0.5f, 0, 142, 138, 276, 84);
             detail.resizeTextForBestFit = true; detail.resizeTextMinSize = 16; detail.resizeTextMaxSize = 23;
-            start = UIKit.Btn(right.transform, "OYUNA BAŞLA", Theme.BtnAccent, () => { Hide(); GameManager.I.StartNewGame(chosen); }, 38); UIKit.Place((RectTransform)start.transform, 0.5f, 0, 0.5f, 0, 0, 16, 560, 112);
+            start = UIKit.Btn(right.transform, "OYUNA BAŞLA", Theme.BtnAccent, () => { Hide(); GameManager.I.StartNewGame(chosen, historical); }, 38); UIKit.Place((RectTransform)start.transform, 0.5f, 0, 0.5f, 0, 0, 16, 560, 112);
         }
 
         public override void Show() { base.Show(); Build(); }
@@ -140,12 +144,14 @@ namespace IronDawn
                 n.resizeTextForBestFit = true; n.resizeTextMinSize = 13; n.resizeTextMaxSize = 22;
                 if (def.tree != "GEN") { var s = UIKit.Label(card.transform, "TAM ODAK AĞACI", 15, def.tag == chosen ? Theme.Text : Theme.Accent, TextAnchor.MiddleCenter, FontStyle.Bold); UIKit.Place(s.rectTransform, 0.5f, 0, 0.5f, 0, 0, 4, 222, 20); }
             }
+            bHist.GetComponent<Image>().color = historical ? Theme.BtnAccent : Theme.Btn;
+            bAlt.GetComponent<Image>().color = historical ? Theme.Btn : Theme.BtnAccent;
             var cd = CountryDefs.Get(chosen);
             UIKit.SetFlag(flag, cd.tag); title.text = cd.name;
             string tree = cd.tree != "GEN" ? "Ülkeye özel Odak Ağacı (" + FocusTrees.Tree(cd.tree).list.Count + " odak)" : "Genel Odak Ağacı (12 odak)";
             detail.text = "Lider: " + cd.leader + "\nİdeoloji: " + U.IdeoName(cd.ideology) + "\nFabrika: " + cd.civ + " sivil, " + cd.mil + " askeri" +
                 "\nOrdu: " + cd.inf + " piyade, " + cd.arm + " zırhlı, " + cd.air + " hava, " + cd.nav + " filo\nİnsan gücü: " + U.Num(cd.manpower * 1000f) +
-                "\n" + tree + "\n\n" + Blurb(cd.tag);
+                "\n" + tree + "\n\n" + (historical ? Blurb(cd.tag) : "Tarihsel olaylar kapalı. Her oyunda dünya farklı şekillenir: darbeler, yeni ittifaklar ve öngörülemez yapay zeka.");
         }
 
         static string Blurb(string tag)

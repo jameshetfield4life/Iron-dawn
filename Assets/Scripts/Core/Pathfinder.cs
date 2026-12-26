@@ -26,7 +26,7 @@ namespace IronDawn
 
         public static float Dist(Province a, Province b)
         {
-            float dx = a.cx - b.cx, dy = a.cy - b.cy; return Mathf.Sqrt(dx * dx + dy * dy);
+            float dx = MapData.WrapDx(a.cx - b.cx), dy = a.cy - b.cy; return Mathf.Sqrt(dx * dx + dy * dy);
         }
 
         public static float EdgeCost(Province a, Province b, bool sea)

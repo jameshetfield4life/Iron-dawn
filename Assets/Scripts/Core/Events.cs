@@ -55,7 +55,7 @@ namespace IronDawn
         {
             Init();
             var p = Game.Player; if (p == null || !p.alive) return;
-            if (Game.date >= new DateTime(1939, 9, 1) && Game.firedEvents.Add("ww2_start")) Fire("ww2_start", p);
+            if (Game.historical && Game.date >= new DateTime(1939, 9, 1) && Game.firedEvents.Add("ww2_start")) Fire("ww2_start", p);
         }
     }
 

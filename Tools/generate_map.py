@@ -4,39 +4,35 @@ Natural Earth 10m admin-1 verisinden eyalet haritasi, komsuluk, deniz gecisleri,
 terrain bilgisini uretir. Cikti: Assets/Resources/Data/map.bytes + provinces.json
 Kullanim: python3 generate_map.py <ne_10m_admin_1_states_provinces.geojson> <cikti_klasoru>
 """
-import sys, json, math, struct, heapq
+import sys, os, json, math, struct, heapq
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
 
-SRC, OUT = sys.argv[1], sys.argv[2]
-W_, E_, S_, N_ = -127.0, 147.0, 22.0, 71.0
-KY = 30.0
+SRC, OUT, DEM = sys.argv[1], sys.argv[2], sys.argv[3]   # DEM: three-globe/example/img klasoru (NASA topografya + Blue Marble)
+W_, E_, S_, N_ = -180.0, 180.0, -56.0, 78.0
+KY = 27.0
 KX = KY * math.cos(math.radians(49))
-# parcali boylam: ABD - Atlantik(sikisik) - Avrupa(tam olcek) - Orta Asya(sikisik) - Dogu Asya
-LON_K = [-127.0, -65.0, -12.0, 60.0, 100.0, 147.0]
-U_K   = [0.0,     31.0,  45.0, 117.0, 131.0, 163.0]
+# parcali projeksiyon: Avrupa tam olcek, geri kalan dunya sikistirilmis
+LON_K = [-180.0, -127.0, -82.0, -35.0, -12.0, 60.0, 100.0, 147.0, 180.0]
+LON_R = [0.30, 0.50, 0.45, 0.30, 1.0, 0.36, 0.70, 0.35]
+U_K = [0.0]
+for i_, r_ in enumerate(LON_R): U_K.append(U_K[-1] + (LON_K[i_+1] - LON_K[i_]) * r_)
+LAT_K = [-56.0, 22.0, 71.0, 78.0]
+V_K = [0.0]
+for i_, r_ in enumerate([0.55, 1.0, 0.45]): V_K.append(V_K[-1] + (LAT_K[i_+1] - LAT_K[i_]) * r_)
 def lon2x(lon): return np.interp(lon, LON_K, U_K) * KX
 def x2lon(x): return np.interp(np.asarray(x) / KX, U_K, LON_K)
-WIDTH = int(round(U_K[-1] * KX)); HEIGHT = int(round((N_ - S_) * KY))
+def lat2y(lat): return (V_K[-1] - np.interp(lat, LAT_K, V_K)) * KY
+def y2lat(y): return np.interp(V_K[-1] - np.asarray(y) / KY, V_K, LAT_K)
+WIDTH = int(round(U_K[-1] * KX / 4)) * 4; HEIGHT = int(round(V_K[-1] * KY / 4)) * 4
 print("raster", WIDTH, HEIGHT)
 
-def px(lon, lat): return (float(lon2x(lon)), (N_ - lat) * KY)
+def px(lon, lat): return (float(lon2x(lon)), float(lat2y(lat)))
 
 # ---------------- sahiplik (1 Ocak 1939) ----------------
-ISO2TAG = {
- 'DEU':'GER','AUT':'GER','POL':'POL','CZE':'CZE','SVK':'SLO','HUN':'HUN','ROU':'ROM','MDA':'ROM','BGR':'BUL',
- 'GRC':'GRE','ALB':'ALB','SRB':'YUG','HRV':'YUG','SVN':'YUG','BIH':'YUG','MNE':'YUG','MKD':'YUG','KOS':'YUG',
- 'ITA':'ITA','SMR':'ITA','VAT':'ITA','LBY':'ITA','FRA':'FRA','MCO':'FRA','AND':'FRA','DZA':'FRA','TUN':'FRA','MAR':'FRA',
- 'SYR':'FRA','LBN':'FRA','GBR':'ENG','GIB':'ENG','MLT':'ENG','CYP':'ENG','ESB':'ENG','CYN':'ENG','WSB':'ENG',
- 'JEY':'ENG','GGY':'ENG','IMN':'ENG','ISR':'ENG','JOR':'ENG','PSX':'ENG','PSE':'ENG','KWT':'ENG','IRL':'IRE',
- 'ESP':'SPA','PRT':'POR','BEL':'BEL','LUX':'BEL','NLD':'NED','CHE':'SWI','LIE':'SWI','DNK':'DEN','SWE':'SWE',
- 'NOR':'NOR','FIN':'FIN','ALD':'FIN','EST':'EST','LVA':'LAT','LTU':'LIT','RUS':'SOV','UKR':'SOV','BLR':'SOV',
- 'GEO':'SOV','ARM':'SOV','AZE':'SOV','KAZ':'SOV','TKM':'SOV','UZB':'SOV','TUR':'TUR','EGY':'EGY','IRQ':'IRQ',
- 'IRN':'IRN','SAU':'SAU',
- 'USA':'USA','CAN':'CAN','MEX':'MEX','CHN':'CHI','TWN':'JAP','KOR':'JAP','PRK':'JAP','JPN':'JAP','MNG':'MON','KGZ':'SOV','TJK':'SOV',
- 'IND':'ENG','PAK':'ENG','BGD':'ENG','MMR':'ENG','NPL':'ENG','BTN':'ENG','KAS':'ENG','HKG':'ENG','MAC':'POR','AFG':'AFG','VNM':'FRA','LAO':'FRA','ISL':'DEN','BHS':'ENG'}
-SKIP = {'GRL','FRO','MRT','SAH'}
+ISO2TAG = {'DEU': 'GER', 'AUT': 'GER', 'POL': 'POL', 'CZE': 'CZE', 'SVK': 'SLO', 'HUN': 'HUN', 'ROU': 'ROM', 'MDA': 'ROM', 'BGR': 'BUL', 'GRC': 'GRE', 'ALB': 'ALB', 'SRB': 'YUG', 'HRV': 'YUG', 'SVN': 'YUG', 'BIH': 'YUG', 'MNE': 'YUG', 'MKD': 'YUG', 'KOS': 'YUG', 'ITA': 'ITA', 'SMR': 'ITA', 'VAT': 'ITA', 'LBY': 'ITA', 'ERI': 'ITA', 'SOM': 'ITA', 'FRA': 'FRA', 'MCO': 'FRA', 'AND': 'FRA', 'DZA': 'FRA', 'TUN': 'FRA', 'MAR': 'FRA', 'SYR': 'FRA', 'LBN': 'FRA', 'VNM': 'FRA', 'LAO': 'FRA', 'KHM': 'FRA', 'SEN': 'FRA', 'MLI': 'FRA', 'NER': 'FRA', 'TCD': 'FRA', 'CAF': 'FRA', 'COG': 'FRA', 'GAB': 'FRA', 'CMR': 'FRA', 'CIV': 'FRA', 'BFA': 'FRA', 'GIN': 'FRA', 'BEN': 'FRA', 'TGO': 'FRA', 'MRT': 'FRA', 'DJI': 'FRA', 'MDG': 'FRA', 'COM': 'FRA', 'NCL': 'FRA', 'PYF': 'FRA', 'WLF': 'FRA', 'SPM': 'FRA', 'BLM': 'FRA', 'MAF': 'FRA', 'GBR': 'ENG', 'GIB': 'ENG', 'MLT': 'ENG', 'CYP': 'ENG', 'ESB': 'ENG', 'CYN': 'ENG', 'WSB': 'ENG', 'JEY': 'ENG', 'GGY': 'ENG', 'IMN': 'ENG', 'ISR': 'ENG', 'JOR': 'ENG', 'PSX': 'ENG', 'PSE': 'ENG', 'KWT': 'ENG', 'IND': 'ENG', 'PAK': 'ENG', 'BGD': 'ENG', 'MMR': 'ENG', 'NPL': 'ENG', 'BTN': 'ENG', 'KAS': 'ENG', 'HKG': 'ENG', 'LKA': 'ENG', 'MYS': 'ENG', 'SGP': 'ENG', 'BRN': 'ENG', 'SDN': 'ENG', 'SDS': 'ENG', 'KEN': 'ENG', 'UGA': 'ENG', 'TZA': 'ENG', 'ZMB': 'ENG', 'ZWE': 'ENG', 'MWI': 'ENG', 'BWA': 'ENG', 'LSO': 'ENG', 'SWZ': 'ENG', 'NGA': 'ENG', 'GHA': 'ENG', 'SLE': 'ENG', 'GMB': 'ENG', 'SOL': 'ENG', 'OMN': 'ENG', 'ARE': 'ENG', 'QAT': 'ENG', 'BHR': 'ENG', 'GUY': 'ENG', 'JAM': 'ENG', 'TTO': 'ENG', 'BHS': 'ENG', 'BLZ': 'ENG', 'FJI': 'ENG', 'SLB': 'ENG', 'PNG': 'ENG', 'FLK': 'ENG', 'BRB': 'ENG', 'IRL': 'IRE', 'ESP': 'SPA', 'SAH': 'SPA', 'GNQ': 'SPA', 'PRT': 'POR', 'AGO': 'POR', 'MOZ': 'POR', 'GNB': 'POR', 'CPV': 'POR', 'STP': 'POR', 'TLS': 'POR', 'MAC': 'POR', 'BEL': 'BEL', 'LUX': 'BEL', 'COD': 'BEL', 'RWA': 'BEL', 'BDI': 'BEL', 'NLD': 'NED', 'IDN': 'NED', 'SUR': 'NED', 'CUW': 'NED', 'CHE': 'SWI', 'LIE': 'SWI', 'DNK': 'DEN', 'ISL': 'DEN', 'GRL': 'DEN', 'FRO': 'DEN', 'SWE': 'SWE', 'NOR': 'NOR', 'FIN': 'FIN', 'ALD': 'FIN', 'EST': 'EST', 'LVA': 'LAT', 'LTU': 'LIT', 'RUS': 'SOV', 'UKR': 'SOV', 'BLR': 'SOV', 'GEO': 'SOV', 'ARM': 'SOV', 'AZE': 'SOV', 'KAZ': 'SOV', 'TKM': 'SOV', 'UZB': 'SOV', 'KGZ': 'SOV', 'TJK': 'SOV', 'KAB': 'SOV', 'TUR': 'TUR', 'EGY': 'EGY', 'IRQ': 'IRQ', 'IRN': 'IRN', 'SAU': 'SAU', 'AFG': 'AFG', 'USA': 'USA', 'PHL': 'USA', 'PRI': 'USA', 'GUM': 'USA', 'CAN': 'CAN', 'MEX': 'MEX', 'CHN': 'CHI', 'TWN': 'JAP', 'KOR': 'JAP', 'PRK': 'JAP', 'JPN': 'JAP', 'MNG': 'MON', 'BRA': 'BRA', 'ARG': 'ARG', 'CHL': 'CHL', 'PER': 'PER', 'COL': 'COL', 'PAN': 'COL', 'VEN': 'VEN', 'BOL': 'BOL', 'PRY': 'PAR', 'URY': 'URU', 'ECU': 'ECU', 'CUB': 'CUB', 'HTI': 'HAI', 'DOM': 'HAI', 'GTM': 'CEN', 'HND': 'CEN', 'SLV': 'CEN', 'NIC': 'CEN', 'CRI': 'CEN', 'ETH': 'ITA', 'LBR': 'LIB', 'ZAF': 'SAF', 'NAM': 'SAF', 'AUS': 'AST', 'NZL': 'NZL', 'THA': 'SIA', 'YEM': 'YEM'}
+SKIP = {'ATA','ATF','SGS','HMD','IOT','IOA','UMI','PCN','SHN','CLP','ATC','CSI','PGA'}
 def owner_of(a3, nm):
     n = nm.lower()
     if a3 == 'POL':
@@ -53,9 +49,9 @@ def owner_of(a3, nm):
     if a3 == 'RUS' and 'kaliningrad' in n: return 'GER'
     if a3 == 'TUR' and 'hatay' in n: return 'FRA'
     if a3 == 'CHN' and any(k in n for k in ['heilongjiang','jilin','liaoning']): return 'MAN'
-    if a3 == 'USA' and ('alaska' in n or 'hawaii' in n): return None
     return ISO2TAG.get(a3)
 
+NEWAMIN = {'BRA':600000,'ARG':420000,'AST':700000,'SAF':350000,'ETH':300000,'CHL':250000,'PER':350000,'COL':350000,'VEN':350000,'BOL':400000,'CEN':80000,'CUB':50000,'HAI':30000,'SIA':170000,'NZL':80000,'DEN':20000,'NED':20000,'BEL':20000,'POR':20000}
 AMIN = {'USA':200000,'CAN':450000,'MEX':200000,'CHI':200000,'MAN':90000,'JAP':14000,'MON':300000,'AFG':100000,'GER':15000,'TUR':15000,'POL':17000,'ENG':11000,'FRA':30000,'ITA':16000,'SOV':22000,'DEFAULT':20000}
 LOCK = ['hatay','klaip','zakarpat','transcarpat']
 
@@ -92,13 +88,17 @@ dist, (iy, ix) = ndimage.distance_transform_edt(~land, return_indices=True)
 raw = np.where((raw == 0) & (dist <= 1.5), raw[iy, ix], raw)
 
 # piksel alani (km2) satira gore
-lat_rows = N_ - (np.arange(HEIGHT) + 0.5) / KY
-km2_row = (111.32 * np.cos(np.radians(lat_rows)) / KX) * (110.57 / KY)
+lat_rows = y2lat(np.arange(HEIGHT) + 0.5)
+dlon = np.abs(np.diff(x2lon(np.arange(0, WIDTH + 1)))).mean()
+km2_row = np.zeros(HEIGHT)
+dlat = y2lat(np.arange(HEIGHT)) - y2lat(np.arange(1, HEIGHT + 1))
+km2_row = (111.32 * np.cos(np.radians(lat_rows)) / KX) * (110.57 * np.abs(dlat))
 cnt = np.bincount(raw.ravel(), minlength=len(feats) + 1)
 area = np.zeros(len(feats) + 1)
+col_k = np.abs(np.diff(x2lon(np.arange(WIDTH + 1)))) * KX
 for y in range(HEIGHT):
-    row = raw[y]; nz = row[row > 0]
-    if nz.size: area += np.bincount(nz, minlength=len(feats) + 1) * km2_row[y]
+    row = raw[y]; m_ = row > 0
+    if m_.any(): area += np.bincount(row[m_], weights=col_k[m_], minlength=len(feats) + 1) * km2_row[y]
 
 def adjacency(arr):
     pairs = set()
@@ -123,11 +123,21 @@ FAR = set()
 for i, f in enumerate(feats):
     xs_ = [c[0] for pl in f['polys'] for c in pl[0]]
     mx = sum(xs_) / len(xs_)
-    if mx > 60 or mx < -30: FAR.add(i + 1)
+    ys2 = [c[1] for pl in f['polys'] for c in pl[0]]; my = sum(ys2) / len(ys2)
+    if mx > 60 or mx < -30 or my < 22: FAR.add(i + 1)
 def amin(k):
-    g = groups[k]; a = AMIN.get(g['tag'], AMIN['DEFAULT'])
-    if g['best'][1] in FAR and g['tag'] in ('SOV','ENG'): a = 260000
-    return a
+    g = groups[k]; t = g['tag']
+    if t in ('NED','POR','DEN','BEL') and g['best'][1] in FAR: return 300000
+    if t == 'ECU': return 150000
+    if t == 'PAR': return 160000
+    if t in NEWAMIN: return NEWAMIN[t]
+    far = g['best'][1] in FAR
+    if far and t == 'SOV': return 320000
+    if far and t == 'ENG': return 300000
+    if far and t == 'FRA': return 300000
+    if far and t == 'ITA': return 200000
+    if t == 'CAN': return 600000
+    return AMIN.get(t, AMIN['DEFAULT'])
 while True:
     small = sorted([g for g in groups if not groups[g]['locked'] and groups[g]['area'] < amin(g)],
                    key=lambda k: groups[k]['area'])
@@ -152,7 +162,7 @@ while True:
 # kucuk izole parcalari at (Malta haric)
 for k in list(groups):
     g = groups[k]
-    if g['area'] < 250 and not g['adj']:
+    if g['area'] < (2500 if g['best'][1] in FAR else 250) and not g['adj']:
         del groups[k]
 print("provinces", len(groups))
 
@@ -197,14 +207,27 @@ CITIES = [
  ("Washington",-77.04,38.90,20,"USA"),("New York",-74.00,40.71,25,""),("Chicago",-87.63,41.88,15,""),("Detroit",-83.05,42.33,12,""),("Boston",-71.06,42.36,6,""),
  ("Pittsburgh",-80.0,40.44,8,""),("Atlanta",-84.39,33.75,5,""),("Miami",-80.19,25.76,4,""),("New Orleans",-90.07,29.95,5,""),("Houston",-95.37,29.76,6,""),("Dallas",-96.8,32.78,4,""),
  ("Denver",-104.99,39.74,4,""),("Los Angeles",-118.24,34.05,12,""),("San Francisco",-122.42,37.77,10,""),("Seattle",-122.33,47.61,6,""),("St. Louis",-90.2,38.63,5,""),
- ("Ottawa",-75.70,45.42,10,"CAN"),("Montreal",-73.57,45.50,6,""),("Toronto",-79.38,43.65,6,""),("Vancouver",-123.12,49.28,4,""),("Halifax",-63.57,44.65,4,""),("Meksiko",-105.0,23.2,6,"MEX"),
+ ("Ottawa",-75.70,45.42,10,"CAN"),("Montreal",-73.57,45.50,6,""),("Toronto",-79.38,43.65,6,""),("Vancouver",-123.12,49.28,4,""),("Halifax",-63.57,44.65,4,""),("Meksiko",-99.13,19.43,12,"MEX"),
  ("Tokyo",139.69,35.69,30,"JAP"),("Osaka",135.50,34.69,15,""),("Nagoya",136.91,35.18,8,""),("Hiroşima",132.46,34.39,5,""),("Nagasaki",129.87,32.75,4,""),("Sapporo",141.35,43.06,4,""),
  ("Sendai",140.87,38.27,3,""),("Seul",126.98,37.57,8,""),("Pyongyang",125.75,39.02,4,""),("Taipei",121.56,25.03,4,""),("Harbin",126.64,45.75,6,""),("Mukden",123.43,41.80,8,""),
  ("Hsinking",125.32,43.82,8,"MAN"),("Çongçing",106.55,29.56,20,"CHI"),("Pekin",116.40,39.90,10,""),("Şanghay",121.47,31.23,12,""),("Nanking",118.80,32.06,8,""),("Vuhan",114.30,30.59,8,""),
  ("Xian",108.94,34.34,6,""),("Chengdu",104.07,30.57,5,""),("Kanton",113.26,23.13,6,""),("Lanzhou",103.83,36.06,3,""),("Urumçi",87.62,43.82,3,""),("Ulan Batur",106.9,47.92,8,"MON"),
  ("Kabil",69.17,34.53,6,"AFG"),("Delhi",77.21,28.61,10,""),("Kalküta",88.36,22.57,8,""),("Karaçi",67.0,24.86,5,""),("Vladivostok",131.9,43.12,8,""),("Habarovsk",135.08,48.48,4,""),
  ("İrkutsk",104.3,52.29,4,""),("Novosibirsk",82.9,55.03,6,""),("Omsk",73.37,54.99,4,""),("Taşkent",69.24,41.30,5,""),("Riyad",46.72,24.63,8,"SAU"),
- ("Ufa",55.97,54.74,4,""),("Perm",56.25,58.01,4,""),("Aşkabat",58.38,37.96,3,""),("Kuveyt",47.98,29.37,3,""),("Petrozavodsk",34.35,61.78,3,""),("Tobolsk",59.5,56.5,0,""),
+ ("Ufa",55.97,54.74,4,""),("Perm",56.25,58.01,4,""),("Aşkabat",58.38,37.96,3,""),("Kuveyt",47.98,29.37,3,""),("Petrozavodsk",34.35,61.78,3,""),
+ ("Rio de Janeiro",-43.2,-22.9,15,"BRA"),("São Paulo",-46.6,-23.55,12,""),("Recife",-34.9,-8.05,5,""),("Buenos Aires",-58.4,-34.6,15,"ARG"),("Córdoba",-64.2,-31.4,4,""),
+ ("Santiago",-70.65,-33.45,10,"CHL"),("Lima",-77.03,-12.05,10,"PER"),("Bogotá",-74.07,4.7,10,"COL"),("Panama",-79.52,8.98,5,""),("Caracas",-66.9,10.5,8,"VEN"),
+ ("La Paz",-68.15,-16.5,6,"BOL"),("Asunción",-57.6,-25.3,5,"PAR"),("Montevideo",-56.2,-34.9,6,"URU"),("Quito",-78.5,-0.2,5,"ECU"),("Havana",-82.4,23.1,8,"CUB"),
+ ("Port-au-Prince",-72.3,18.55,4,"HAI"),("Guatemala",-90.5,14.6,5,"CEN"),
+ ("Addis Ababa",38.74,9.03,8,"ETH"),("Monrovia",-10.8,6.3,4,"LIB"),("Pretoria",28.19,-25.75,8,"SAF"),("Cape Town",18.42,-33.92,6,""),("Johannesburg",28.04,-26.2,6,""),
+ ("Lagos",3.4,6.45,6,""),("Accra",-0.2,5.6,3,""),("Hartum",32.53,15.6,5,""),("Nairobi",36.82,-1.29,5,""),("Darüsselam",39.28,-6.8,3,""),("Léopoldville",15.3,-4.32,5,""),
+ ("Luanda",13.23,-8.84,3,""),("Lourenço Marques",32.57,-25.97,3,""),("Dakar",-17.45,14.7,5,""),("Tananarive",47.5,-18.9,3,""),("Asmara",38.93,15.33,5,""),("Mogadişu",45.34,2.04,3,""),
+ ("Canberra",149.13,-35.28,8,"AST"),("Sydney",151.2,-33.87,10,""),("Melbourne",144.96,-37.81,8,""),("Perth",115.86,-31.95,4,""),("Brisbane",153.03,-27.47,4,""),("Darwin",130.84,-12.46,3,""),
+ ("Wellington",174.78,-41.29,6,"NZL"),("Auckland",174.76,-36.85,4,""),("Port Moresby",147.18,-9.44,3,""),
+ ("Bangkok",100.5,13.75,10,"SIA"),("Singapur",103.85,1.29,10,""),("Kuala Lumpur",101.69,3.14,4,""),("Batavia",106.85,-6.2,10,""),("Surabaya",112.75,-7.25,4,""),("Manila",120.98,14.6,8,""),
+ ("Saygon",106.66,10.78,6,""),("Hanoi",105.83,21.03,5,""),("Rangun",96.16,16.8,5,""),("Bombay",72.88,19.07,10,""),("Madras",80.27,13.08,5,""),("Colombo",79.86,6.93,4,""),
+ ("Sana",44.2,15.35,4,"YEM"),("Aden",45.03,12.8,4,""),("Muskat",58.4,23.6,3,""),("Reykjavik",-21.9,64.14,4,""),("Nuuk",-51.7,64.18,2,""),("Anchorage",-149.9,61.2,3,""),("Honolulu",-157.86,21.3,6,""),
+ ("Winnipeg",-97.14,49.9,3,""),("Calgary",-114.07,51.05,3,""),("Yakutsk",129.73,62.03,3,""),("Magadan",150.8,59.57,3,""),
 ]
 def prov_at(lon, lat):
     x, y = px(lon, lat); x = int(x); y = int(y)
@@ -247,77 +270,46 @@ for u, v in adjacency(expd):
     if (u, v) in land_adj or cm.get(u) == cm.get(v): continue
     sea[u].add(v); sea[v].add(u)
 
-# ---------------- yukseklik ----------------
+# ---------------- yukseklik (NASA topografya) ----------------
+Image.MAX_IMAGE_PIXELS = None
+def sample(img, lon, lat):
+    h_, w_ = img.shape[:2]
+    x = (lon + 180.0) / 360.0 * w_ - 0.5; y = (90.0 - lat) / 180.0 * h_ - 0.5
+    co = [np.clip(y, 0, h_ - 1), np.mod(x, w_)]
+    if img.ndim == 2: return ndimage.map_coordinates(img, co, order=1, mode='nearest')
+    return np.dstack([ndimage.map_coordinates(img[..., c], co, order=1, mode='nearest') for c in range(img.shape[2])])
+topo = np.array(Image.open(os.path.join(DEM, 'earth-topology.png')).convert('L'), np.float32) / 255.0
+marble = np.array(Image.open(os.path.join(DEM, 'earth-blue-marble.jpg')).convert('RGB'), np.float32)
 HS = 4; HW = WIDTH // HS; HH = HEIGHT // HS
 gx, gy = np.meshgrid(np.arange(HW), np.arange(HH))
-glon = x2lon(gx * HS + HS / 2); glat = N_ - (gy * HS + HS / 2) / KY
-RIDGES = [
- ([(-121,49),(-114,46),(-110,43),(-106,39),(-106,34),(-108,31)],0.85,3.0),([(-121,48),(-122,42),(-119,37),(-117,34)],0.7,1.4),
- ([(-85,34),(-81,37),(-78,40),(-74,43),(-71,45)],0.45,1.8),([(-105,27),(-101,23)],0.7,2.0),
- ([(130.5,32.5),(133,34.5),(137,35.8),(139,37),(140.5,39.5),(141,42),(143,43.3)],0.6,0.8),
- ([(72,36),(76,35),(80,31),(85,28.5),(90,28),(96,28.5)],1.0,3.0),([(70,42),(76,42),(80,43),(88,43),(95,43)],0.8,2.2),
- ([(84,50),(90,50),(98,52),(106,52),(115,56),(125,62),(135,64)],0.6,3.0),([(98,27),(102,31),(106,34),(111,34)],0.6,2.5),
- ([(65,34),(70,35.5)],0.8,2.0),([(126,37.5),(129,41)],0.5,1.0),([(132,45),(137,49)],0.45,1.6),
- ([(6.5,44.2),(7,45.5),(8.5,46.2),(10.5,46.5),(12.5,46.8),(14.5,46.6),(16.5,47.2)],1.0,1.3),
- ([(-1.8,43.2),(0,42.7),(3.0,42.4)],0.9,0.6),
- ([(17.5,49.1),(19.5,49.3),(22,49.0),(24.5,48.3),(25.5,47.2),(25.8,46),(24,45.5),(22.5,45.2)],0.8,0.9),
- ([(14,45.5),(16.5,44.2),(18.5,43),(20,42),(22,41.8)],0.7,0.8),([(22.5,43.5),(25,42.8),(28,42.8)],0.6,0.5),
- ([(23.5,42),(25.5,41.6)],0.7,0.5),([(20.8,40.5),(21.5,39.2),(22,38.5)],0.7,0.5),
- ([(8.5,44.5),(11.5,44),(13.5,42.5),(15.5,41),(16.2,39.5),(15.5,38.2)],0.6,0.4),
- ([(37.5,44.5),(40,43.5),(43,42.8),(46,42.4),(48.5,41.9)],1.0,0.9),
- ([(30,37.2),(33,36.8),(36.5,37.4),(38.5,37.8)],0.8,0.6),([(31,41.2),(35,41.0),(38,40.7),(41,40.6),(43,40.5)],0.7,0.5),
- ([(41,39.5),(44,38.8)],0.8,0.9),([(44,37),(46.5,34.5),(49,32),(51,30)],0.8,0.9),([(49,37),(52,36.2),(56,36.5)],0.9,0.6),
- ([(5.5,59.5),(7,61.5),(10,63),(13,65.5),(16.5,67.8),(20,69),(24,70)],0.8,1.1),
- ([(59,54),(59.8,60),(60,64),(60,68)],0.5,0.6),([(-7,31.5),(-3,33.2),(0,34.5),(4,35.5),(8,35.5),(10,34.5)],0.8,0.8),
- ([(-3.5,37.0),(-2,37.1)],0.7,0.35),([(-8,43),(-4.5,43)],0.7,0.35),([(-6,40.3),(-3.5,40.8)],0.5,0.35),([(-2,41.8),(-1,40.5)],0.4,0.35),
- ([(-5,56.8),(-4,57.5)],0.5,0.55),([(-2.2,54.5),(-2.1,53.5)],0.3,0.3),([(-3.8,52.5),(-3.6,53)],0.4,0.4),
- ([(3,45),(2.5,44.5)],0.4,0.6),([(7.2,47.6),(8.2,48.4)],0.4,0.35),([(15,50.7),(17,50.3)],0.4,0.4),
- ([(34,28.5),(34.2,28.9)],0.6,0.5),([(36,34),(36.5,33.2)],0.7,0.35),([(9.1,42.5),(9.1,41.8)],0.6,0.3),([(15,37.8)],0.5,0.3),
- ([(9.2,40.5),(9.2,39.8)],0.4,0.3),([(24.5,35.3)],0.5,0.4),([(32.8,34.9),(33.2,35.1)],0.4,0.3),
-]
-def seg_dist(px_, py_, ax, ay, bx, by):
-    vx, vy = bx - ax, by - ay; wx, wy = px_ - ax, py_ - ay
-    L = vx * vx + vy * vy
-    t = np.clip((wx * vx + wy * vy) / L, 0, 1) if L > 0 else 0
-    cx, cy = ax + t * vx, ay + t * vy
-    return np.hypot((px_ - cx) * math.cos(math.radians(48)), py_ - cy)
-H = np.zeros((HH, HW), dtype=np.float32)
-for pts, h, wd in RIDGES:
-    sig = wd / 2
-    if len(pts) == 1:
-        d = np.hypot((glon - pts[0][0]) * math.cos(math.radians(48)), glat - pts[0][1])
-    else:
-        d = np.min([seg_dist(glon, glat, *pts[i], *pts[i + 1]) for i in range(len(pts) - 1)], axis=0)
-    H = np.maximum(H, h * np.exp(-d * d / (2 * sig * sig)))
-rng = np.random.RandomState(7)
-noise = ndimage.gaussian_filter(rng.rand(HH, HW).astype(np.float32), 3) 
-noise = (noise - noise.min()) / (noise.max() - noise.min())
-H = np.clip(H + (noise - 0.5) * 0.22, 0, 1)
+glon = x2lon(gx * HS + HS / 2); glat = y2lat(gy * HS + HS / 2)
+E = sample(topo, glon, glat)
+H = np.clip(E * 1.15, 0, 1) ** 0.75          # alcak arazi de hafif secilsin
+H = ndimage.gaussian_filter(H, 0.9).astype(np.float32)
 sub = ids[HS // 2::HS, HS // 2::HS][:HH, :HW]
 H = np.where(sub > 0, H, 0).astype(np.float32)
 H8 = (np.clip(H, 0, 1) * 255).astype(np.uint8)
+lx, ly = np.meshgrid(np.arange(0, WIDTH, 2), np.arange(0, HEIGHT, 2))
+LLON = x2lon(lx + 1.0); LLAT = y2lat(ly + 1.0)
+COL = sample(marble, LLON, LLAT).astype(np.float32)
 
 # ---------------- terrain ----------------
+COLq = COL[::2, ::2][:HH, :HW]
 def terrain_for(p):
     m = (sub == p['id'])
-    ph = float(H[m].mean()) if m.any() else 0.0
-    ys_, xs_ = np.nonzero(ids == p['id'])
-    cx = float(xs_.mean()); cy = float(ys_.mean())
-    lon = float(x2lon(cx)); lat = N_ - cy / KY
-    tag = p['tag']
-    if ph >= 0.40: return 3, lon, lat
-    if ph >= 0.2: return 2, lon, lat
-    desert = False
-    if lat < 34.5 and lon > -10 and tag in ('EGY','SAU','IRQ','ITA','FRA','IRN'): desert = True
-    if tag == 'SOV' and lon > 50 and lat < 43: desert = True
-    if tag == 'IRN' and lat < 34 and lon > 50: desert = True
-    if tag in ('MON','AFG') or (tag == 'CHI' and lon < 108 and lat > 36): desert = True
-    if tag == 'USA' and -118 < lon < -102 and lat < 40: desert = True
-    if tag == 'FRA' and lat < 33 : desert = True
-    if desert: return 4, lon, lat
+    if not m.any():
+        ys_, xs_ = np.nonzero(ids == p['id'])
+        lon = float(x2lon(xs_.mean())); lat = float(y2lat(ys_.mean()))
+        return 0, lon, lat
+    ph = float(E[m].mean())
+    yy, xx = np.nonzero(m); lon = float(x2lon(xx.mean() * HS)); lat = float(y2lat(yy.mean() * HS))
+    r, g, b_ = [float(v) for v in np.median(COLq[m[:COLq.shape[0], :COLq.shape[1]]], axis=0)]
+    if ph >= 0.36 or (p['tag'] in ('SWI',) ): return 3, lon, lat
+    if ph >= 0.16: return 2, lon, lat
+    if r > 105 and r > g * 1.08 and g > b_ and abs(lat) < 48: return 4, lon, lat
     if (23 <= lon <= 31 and 51.3 <= lat <= 53.2) or (28.5 <= lon <= 29.8 and 44.5 <= lat <= 45.5) or (46.5<=lon<=48 and 30<=lat<=32): return 5, lon, lat
-    if lat >= 57 or (22 <= lon <= 40 and 52 <= lat <= 57) or (tag in ('SWE','FIN','NOR')) : return 1, lon, lat
     if p['vp'] >= 15 and p['area'] < 25000: return 6, lon, lat
+    if (g >= r * 1.02 and g < 62) or lat >= 58: return 1, lon, lat
     return 0, lon, lat
 outp = []
 for p in prov:
@@ -339,11 +331,17 @@ SEAS = [
  ("ABD Doğu Kıyısı",[(-73,35),(-77,31)]),("New England Açıkları",[(-66,41),(-60,44)]),("Labrador Denizi",[(-55,57),(-62,62)]),("Batı Atlantik",[(-50,36),(-55,27)]),
  ("Orta Atlantik",[(-35,45),(-38,30)]),("Kuzey Atlantik",[(-35,58),(-25,62)]),("Doğu Atlantik",[(-18,48),(-15,54)]),("Azor Suları",[(-20,33),(-25,26)]),
  ("İber Açıkları",[(-11,40),(-10.5,34)]),("Biskay Körfezi",[(-6,46)]),("Manş Denizi",[(-2,49.8)]),("Kuzey Denizi",[(3,56),(2,53)]),("İrlanda Denizi",[(-5,53.8),(-9,57)]),
- ("Norveç Denizi",[(2,65),(-8,66)]),("Barents Denizi",[(35,70.5),(20,70.8)]),("Baltık Denizi",[(19,56),(20,59.5)]),("Kara Denizi",[(70,70.8)]),
+ ("Norveç Denizi",[(2,65),(-8,66)]),("Barents Denizi",[(35,70.5),(20,70.8)]),("Baltık Denizi",[(19,56),(20,59.5)]),("Sibirya Denizi",[(70,74)]),
  ("Batı Akdeniz",[(4,39),(7,38)]),("Tiren Denizi",[(12,39.8)]),("Adriyatik",[(15,43)]),("Orta Akdeniz",[(17,35),(15,34)]),("Ege Denizi",[(25,38.5)]),("Doğu Akdeniz",[(29,33.5),(33,33)]),
  ("Karadeniz",[(34,43.3)]),("Kızıldeniz",[(36.5,25),(38,22.5)]),("Basra Körfezi",[(51,27)]),("Umman Denizi",[(62,23)]),
  ("Sarı Deniz",[(123,36)]),("Doğu Çin Denizi",[(125,29)]),("Güney Çin Denizi",[(117,22.3)]),("Japon Denizi",[(134,39.5)]),("Ohotsk Denizi",[(145,55),(146,50)]),
  ("Japonya Güneyi",[(135,30),(142,28)]),("Japonya Doğusu",[(145,37),(146,42)]),("Batı Pasifik",[(146,25)]),
+ ("Orta Pasifik",[(-160,35),(-145,30)]),("Hawaii Suları",[(-155,16),(-170,22)]),("Alaska Körfezi",[(-145,54)]),("Bering Denizi",[(-175,57),(175,58)]),
+ ("Batı Orta Pasifik",[(165,25),(175,15)]),("Filipin Denizi",[(132,17)]),("Mercan Denizi",[(155,-18)]),("Tasman Denizi",[(160,-40)]),("Güney Pasifik",[(-140,-25),(-120,-40)]),
+ ("Doğu Pasifik",[(-105,5),(-110,15)]),("Peru Açıkları",[(-85,-15),(-80,-35)]),("Güney Atlantik",[(-20,-30),(-10,-45)]),("Brezilya Açıkları",[(-35,-20)]),("Arjantin Denizi",[(-55,-45)]),
+ ("Ekvator Atlantiği",[(-25,5)]),("Gine Körfezi",[(0,0),(5,-12)]),("Ümit Burnu",[(20,-40)]),("Mozambik Kanalı",[(41,-18)]),("Batı Hint Okyanusu",[(58,-5),(60,8)]),
+ ("Orta Hint Okyanusu",[(75,-15),(80,-35)]),("Bengal Körfezi",[(88,14)]),("Doğu Hint Okyanusu",[(100,-20),(110,-40)]),("Java Denizi",[(112,-5)]),("Banda Denizi",[(128,-6)]),
+ ("Büyük Avustralya Körfezi",[(132,-38)]),("Hudson Körfezi",[(-85,59)]),("Baffin Denizi",[(-65,73)]),("Grönland Denizi",[(-8,74)]),
 ]
 DS = 3
 water = (ids == 0)[::DS, ::DS].copy()
@@ -367,7 +365,7 @@ full = np.pad(full, ((0, HEIGHT - full.shape[0]), (0, WIDTH - full.shape[1])), m
 dd, (ay, ax) = ndimage.distance_transform_edt(full == 0, return_indices=True)
 full = np.where((full == 0) & (dd <= 6), full[ay, ax], full)
 sea_ids = np.where(ids == 0, full, 0)
-present = [k for k in range(1, len(SEAS) + 1) if (sea_ids == k).sum() > 50]
+present = [k for k in range(1, len(SEAS) + 1) if (sea_ids == k).sum() > 200]
 smap = np.zeros(len(SEAS) + 1, np.int32)
 for i, k in enumerate(present): smap[k] = NP + 1 + i
 allids = np.where(ids > 0, ids.astype(np.int32), smap[sea_ids])
@@ -377,13 +375,18 @@ for u, v in adjacency(allids):
     if u <= NP and v > NP: coastsea[u].add(v); extra[v].add(u)
     elif v <= NP and u > NP: coastsea[v].add(u); extra[u].add(v)
     elif u > NP and v > NP: extra[u].add(v); extra[v].add(u)
+for y_ in range(0, HEIGHT, 4):
+    u, v = int(allids[y_, 0]), int(allids[y_, WIDTH - 1])
+    if u > NP and v > NP and u != v: extra[u].add(v); extra[v].add(u)
 def link(a, b):
     i = [s_[0] for s_ in SEAS].index(a) + 1; j = [s_[0] for s_ in SEAS].index(b) + 1
     u, v = int(smap[i]), int(smap[j])
     if u and v: extra[u].add(v); extra[v].add(u)
 for a, b in [("Karadeniz","Ege Denizi"),("Baltık Denizi","Kuzey Denizi"),("İber Açıkları","Batı Akdeniz"),("Doğu Akdeniz","Kızıldeniz"),("Kızıldeniz","Umman Denizi"),
              ("Basra Körfezi","Umman Denizi"),("Meksika Körfezi","Karayipler"),("Sarı Deniz","Doğu Çin Denizi"),("Japon Denizi","Doğu Çin Denizi"),("Japon Denizi","Japonya Doğusu"),
-             ("Güney Çin Denizi","Doğu Çin Denizi")]:
+             ("Güney Çin Denizi","Doğu Çin Denizi"),("Güney Çin Denizi","Java Denizi"),("Güney Çin Denizi","Filipin Denizi"),("Karayipler","Doğu Pasifik"),("Japonya Doğusu","Batı Orta Pasifik"),
+             ("Kuzey Pasifik","Orta Pasifik"),("Orta Pasifik","Batı Orta Pasifik"),("Hawaii Suları","Batı Orta Pasifik"),("Alaska Körfezi","Bering Denizi"),("Bering Denizi","Ohotsk Denizi"),
+             ("Bering Denizi","Japonya Doğusu"),("Java Denizi","Banda Denizi"),("Java Denizi","Bengal Körfezi"),("Banda Denizi","Mercan Denizi"),("Banda Denizi","Doğu Hint Okyanusu")]:
     link(a, b)
 # dar bogazlar disinda deniz uzeri dogrudan gecis yok
 R2 = 7
@@ -425,6 +428,23 @@ meta = dict(width=WIDTH, height=HEIGHT, west=W_, east=E_, south=S_, north=N_, kx
             provinces=outp, capTags=list(capitals.keys()), capIds=[capitals[k] for k in capitals])
 json.dump(meta, open(os.path.join(OUT, 'provinces.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 print("provinces:", NP, "runs:", len(rl), "capitals:", len(capitals))
+
+# ---------------- dokular ----------------
+# hillshade: gercek topografyadan, kara dokusuna islenir
+Ef = sample(topo, LLON, LLAT).astype(np.float32)
+Ef = ndimage.gaussian_filter(Ef, 0.7)
+dy_, dx_ = np.gradient(Ef)
+shade = np.clip(1.0 + (dx_ + dy_) * 7.0, 0.62, 1.38)
+landl = (ids[::2, ::2] <= NP)[:COL.shape[0], :COL.shape[1]] & (ids[::2, ::2] > 0)[:COL.shape[0], :COL.shape[1]]
+idx_ = ndimage.distance_transform_edt(~landl, return_indices=True, return_distances=False)
+tex = np.clip(COL[idx_[0], idx_[1]] * shade[..., None], 0, 255).astype(np.uint8)
+far_ = ndimage.distance_transform_edt(~landl) > 10
+tex[far_] = (30, 60, 100)
+Image.fromarray(tex).save(os.path.join(OUT, 'terrain.jpg.bytes'), 'JPEG', quality=86)
+# kiyiya uzaklik (su derinligi ve kopuk): 0 = kiyi, 255 = acik deniz
+lm = landl[::2, ::2]
+dsea = ndimage.distance_transform_edt(~lm)
+Image.fromarray(np.clip(dsea * 255.0 / 40.0, 0, 255).astype(np.uint8)).save(os.path.join(OUT, 'coast.png.bytes'), 'PNG')
 
 # onizleme
 rngc = np.random.RandomState(3)

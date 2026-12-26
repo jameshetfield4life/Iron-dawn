@@ -8,7 +8,7 @@ namespace IronDawn
     [Serializable] public class CountrySave
     {
         public string tag; public bool alive; public float pp, stability, warSupport, manpower; public int ideology, capital;
-        public string faction, curFocus; public float focusProg;
+        public string faction, curFocus, leader; public float focusProg;
         public string[] atWar, guarantees, flags, doneFocus, modKeys, cdKeys;
         public float[] modVals; public int[] cdVals, pool;
         public int[] lineType, lineFac; public float[] lineProg;
@@ -19,21 +19,21 @@ namespace IronDawn
     [Serializable] public class FactionSave { public string id, name, leader; public string[] members; }
     [Serializable] public class SaveData
     {
-        public int version = 1; public string player; public long dateTicks; public int nextDiv;
+        public int version = 2; public bool alternate; public string player; public long dateTicks; public int nextDiv;
         public CountrySave[] countries; public DivSave[] divs; public ProvSave[] provs; public FactionSave[] factions;
         public string[] fired, scripts, ucKeys; public int[] ucVals;
     }
 
     public static class SaveSystem
     {
-        static string PathFile { get { return Path.Combine(Application.persistentDataPath, "irondawn_save2.json"); } }
+        static string PathFile { get { return Path.Combine(Application.persistentDataPath, "irondawn_save3.json"); } }
         public static bool HasSave() { try { return File.Exists(PathFile); } catch { return false; } }
 
         public static void Save()
         {
             try
             {
-                var s = new SaveData { player = Game.playerTag, dateTicks = Game.date.Ticks, nextDiv = Game.nextDivId };
+                var s = new SaveData { alternate = !Game.historical, player = Game.playerTag, dateTicks = Game.date.Ticks, nextDiv = Game.nextDivId };
                 var cl = new List<CountrySave>();
                 foreach (var c in Game.countries)
                 {
@@ -45,6 +45,7 @@ namespace IronDawn
                     };
                     cs.modKeys = new string[c.mods.Count]; cs.modVals = new float[c.mods.Count]; int i = 0;
                     foreach (var kv in c.mods) { cs.modKeys[i] = kv.Key; cs.modVals[i] = kv.Value; i++; }
+                    cs.ideology = (int)c.ideology; cs.leader = c.leader;
                     cs.cdKeys = new string[c.cooldowns.Count]; cs.cdVals = new int[c.cooldowns.Count]; i = 0;
                     foreach (var kv in c.cooldowns) { cs.cdKeys[i] = kv.Key; cs.cdVals[i] = kv.Value; i++; }
                     cs.lineType = new int[c.lines.Count]; cs.lineFac = new int[c.lines.Count]; cs.lineProg = new float[c.lines.Count];
@@ -79,7 +80,8 @@ namespace IronDawn
             {
                 if (!File.Exists(PathFile)) return false;
                 var s = JsonUtility.FromJson<SaveData>(File.ReadAllText(PathFile));
-                Game.NewGame(s.player);
+                if (s.version != 2) return false; // eski harita kayitlari uyumsuz
+                Game.NewGame(s.player, !s.alternate);
                 Game.divisions.Clear();
                 Game.date = new DateTime(s.dateTicks); Game.nextDivId = s.nextDiv;
                 foreach (var cs in s.countries)
@@ -93,7 +95,8 @@ namespace IronDawn
                     c.cooldowns.Clear(); if (cs.cdKeys != null) for (int i = 0; i < cs.cdKeys.Length; i++) c.cooldowns[cs.cdKeys[i]] = cs.cdVals[i];
                     c.lines.Clear(); if (cs.lineType != null) for (int i = 0; i < cs.lineType.Length; i++) c.lines.Add(new ProductionLine { type = (UnitType)cs.lineType[i], factories = cs.lineFac[i], progress = cs.lineProg[i] });
                     c.build.Clear(); if (cs.buildProv != null) for (int i = 0; i < cs.buildProv.Length; i++) c.build.Add(new Construction { prov = cs.buildProv[i], military = cs.buildMil[i], progress = cs.buildProg[i] });
-                    c.ai = c.tag != s.player;
+                    c.ai = c.tag != s.player; if (!string.IsNullOrEmpty(cs.leader)) c.leader = cs.leader;
+                    c.flags.Remove("conference");
                 }
                 foreach (var ps in s.provs) { var p = Game.provs[ps.id]; p.owner = ps.owner; p.controller = ps.controller; p.civ = ps.civ; p.mil = ps.mil; }
                 foreach (var ds in s.divs)
