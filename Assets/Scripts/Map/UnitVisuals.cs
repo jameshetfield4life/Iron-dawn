@@ -189,14 +189,15 @@ namespace IronDawn
             if (!Game.inGame || MapCamera.I == null) return;
             if (resync) Sync();
             float dist = MapCamera.I.dist;
-            scale = Mathf.Clamp(dist * 0.03f, 0.55f, 2.8f);
-            bool show = dist < 80f;
+            scale = 0.6f; // sabit dunya boyutu: uzaklastikca kuculur
+            bool show = dist < 46f; // uzakta sadece sayaclar
             float t = Time.time;
             foreach (var v in views.Values)
             {
                 var d = v.d; var p = Game.provs[d.prov];
-                v.root.SetActive(show);
-                if (!show) continue;
+                bool vis = show && v.slot < 2; // eyalet basina ulke icin en fazla 2 model grubu
+                v.root.SetActive(vis);
+                if (!vis) continue;
                 Vector3 basePos = p.pos; Vector3 dir = Vector3.zero;
                 if (d.path.Count > 0)
                 {
@@ -206,7 +207,7 @@ namespace IronDawn
                     dir = q.pos - p.pos;
                 }
                 int col = v.slot % 3, row = v.slot / 3;
-                Vector3 off = new Vector3((col - 1) * 1.7f, 0, -row * 1.5f + 0.9f) * scale;
+                Vector3 off = new Vector3((col - 0.5f) * 2.2f, 0, -row * 1.5f - 0.3f) * scale;
                 Vector3 target = basePos + off;
                 target.y = MapData.SurfaceY(target);
                 v.pos = Vector3.Lerp(v.pos, target, 1f - Mathf.Exp(-6f * Time.deltaTime));

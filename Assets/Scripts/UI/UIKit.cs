@@ -165,7 +165,18 @@ namespace IronDawn
             return b;
         }
 
-        public static void SetText(Button b, string s) { var t = b.transform.Find("Text"); if (t != null) t.GetComponent<Text>().text = s; }
+        public static void SetText(Button b, string s)
+        {
+            var t = b.transform.Find("Text");
+            if (t == null)
+            {
+                // bos etiketle olusturulan dugmeye yazi ekle
+                var l = Label(b.transform, s, 21, Theme.Text, TextAnchor.MiddleCenter, FontStyle.Bold);
+                Stretch(l.rectTransform, 6, 2, 6, 2); l.name = "Text";
+                return;
+            }
+            t.GetComponent<Text>().text = s;
+        }
 
         public static Image Bar(Transform parent, Color bg, Color fill, out Image fillImg)
         {

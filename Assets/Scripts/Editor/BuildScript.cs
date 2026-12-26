@@ -17,8 +17,8 @@ namespace IronDawn.EditorTools
             PlayerSettings.companyName = "IronDawn";
             PlayerSettings.productName = "Iron Dawn 1939";
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.irondawn.game");
-            PlayerSettings.bundleVersion = "0.2.0";
-            PlayerSettings.Android.bundleVersionCode = 2;
+            PlayerSettings.bundleVersion = "0.2.1";
+            PlayerSettings.Android.bundleVersionCode = 3;
             PlayerSettings.colorSpace = ColorSpace.Gamma;
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToPortrait = false;

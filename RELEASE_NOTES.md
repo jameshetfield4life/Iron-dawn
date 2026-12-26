@@ -1,20 +1,18 @@
-# Iron Dawn: 1939 v0.2.0
+# Iron Dawn: 1939 v0.2.1
 
-> Kod derleme kontrolünden ve ekransız oyun simülasyonundan geçti, ancak yeni arayüz henüz cihazda test edilmedi. Hata görürsen ekran görüntüsüyle bildir.
+> Derleme ve oyun simülasyonu kontrolünden geçti, cihazda henüz test edilmedi.
 
 ## Kurulum
-**Önce eski sürümü telefondan kaldır** (imza farklı olduğu için üzerine kurulmayabilir), sonra `IronDawn.apk` dosyasını kur. Android 7.0+, 64 bit (ARM64). v0.1.0 kayıtları yeni haritayla uyumlu değil.
+**Önce eski sürümü kaldır**, sonra `IronDawn.apk` dosyasını kur. Android 7.0+, 64 bit (ARM64).
 
-## Yenilikler
-- Age of History 3 tarzı, büyük düğmeli mobil arayüz; üst çubuk taşma hatası giderildi
-- 40 ülke bayrağı: menüler, üst çubuk, harita, birlik sayaçları (Almanya için gamalı haç yerine siyah-beyaz-kırmızı bayrak)
-- Yeni 3D modeller: detaylı askerler (3 miğfer tipi), tank, uçak, savaş gemisi, nakliye gemisi
-- Detaylı şehirler: evler, apartmanlar, kilise, cami, pagoda, gökdelen, fabrika
-- Harita genişledi: ABD, Kanada, Meksika, Japonya, Çin, Mançukuo, Moğolistan, Afganistan
-- Donanma ve deniz bölgeleri; kara birlikleri nakliye gemisiyle denizden geçebilir
-- Ses efektleri ve müzik (menüden kapatılabilir)
-- İlk denge ayarı
+## Düzeltmeler
+- Askerler uzaklaştıkça büyümüyor; uzakta yalnızca sayaçlar görünüyor
+- Eyalet başına gösterilen model sayısı sınırlandı
+- Birlik sayaçları küçültüldü, üst üste binenler gizleniyor
+- Savaş bitince işgal çizgileri temizleniyor
+- Bildirimler ve olay penceresi sağa alındı, küçültüldü
+- Eyalet panelindeki boş sarı düğme düzeltildi
 
-## Bilinen eksikler
-- Denge hâlâ geliştirilebilir (Çin cephesi ve Sovyet direnci özellikle)
-- Alaska ve Hawaii haritada yok
+## Yeni
+- Gizli geliştirici menüsü: Ses düğmesine art arda 5 kez bas
+- Oyun içi "Hata Bildir" paneli (notlar GitHub issue olarak gönderilir)

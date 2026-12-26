@@ -27,6 +27,7 @@ namespace IronDawn
             Recover();
             int day = (int)(Game.date - new DateTime(1939, 1, 1)).TotalDays;
             if (day % 3 == 0) for (int i = 0; i < Game.countries.Count; i++) if (Game.countries[i].alive) CheckCapitulation(Game.countries[i]);
+            Liberate();
             Historical.Run();
             Events.CheckTriggers();
             for (int i = 0; i < Game.countries.Count; i++)
@@ -534,6 +535,25 @@ namespace IronDawn
                 d.path.Clear(); d.prog = 0; d.fighting = false;
             }
             for (int i = 0; i < Game.divisions.Count; i++) if (Game.divisions[i].fighting && !HasEnemyGround(Game.divisions[i].owner, Game.divisions[i].fightTarget)) Game.divisions[i].fighting = false;
+        }
+
+        // savas bittiginde (baris, teslim olma, yikilma) isgal cizgileri temizlenir
+        public static void Liberate()
+        {
+            for (int i = 1; i < Game.provs.Length; i++)
+            {
+                var p = Game.provs[i];
+                if (p.IsSea || p.controller == p.owner || Game.AtWar(p.owner, p.controller)) continue;
+                var o = Game.C(p.owner);
+                if (o != null && o.alive) p.controller = p.owner;
+                else
+                {
+                    var c = Game.C(p.controller);
+                    if (c == null || !c.alive) continue;
+                    p.owner = p.controller;
+                }
+                Game.RaiseProvince(p.id);
+            }
         }
 
         public static float WarScore(Country a, Country b)

@@ -82,10 +82,10 @@ namespace IronDawn
             }
             var b1 = UIKit.Btn(col.transform, "YENİ OYUN", Theme.BtnAccent, () => { Hide(); UIManager.I.select.Show(); }, 42); UIKit.Place((RectTransform)b1.transform, 0.5f, 1, 0.5f, 1, 0, -278, 620, 124);
             bCont = UIKit.Btn(col.transform, "DEVAM ET", Theme.Btn, () => { if (SaveSystem.HasSave()) { Hide(); GameManager.I.LoadAndStart(); } }, 40); UIKit.Place((RectTransform)bCont.transform, 0.5f, 1, 0.5f, 1, 0, -418, 620, 124);
-            bSfx = UIKit.IconBtn(col.transform, "sound", "Ses: Açık", Theme.Btn, () => { Sfx.ToggleSound(); Refresh(); }, 46); UIKit.Place((RectTransform)bSfx.transform, 0.5f, 1, 0.5f, 1, -158, -558, 304, 112);
+            bSfx = UIKit.IconBtn(col.transform, "sound", "Ses: Açık", Theme.Btn, () => { Sfx.ToggleSound(); if (DevTools.SoundTap()) Sfx.ToggleSound(); Refresh(); }, 46); UIKit.Place((RectTransform)bSfx.transform, 0.5f, 1, 0.5f, 1, -158, -558, 304, 112);
             bMus = UIKit.IconBtn(col.transform, "music", "Müzik: Açık", Theme.Btn, () => { Sfx.ToggleMusic(); Refresh(); }, 46); UIKit.Place((RectTransform)bMus.transform, 0.5f, 1, 0.5f, 1, 158, -558, 304, 112);
             var b3 = UIKit.Btn(col.transform, "Çıkış", Theme.BtnDanger, () => Application.Quit(), 30); UIKit.Place((RectTransform)b3.transform, 0.5f, 1, 0.5f, 1, 0, -686, 620, 80);
-            var v = UIKit.Label(col.transform, "v0.2  ·  Almanya ve Türkiye tam odak ağaçlarıyla", 19, Theme.TextDim, TextAnchor.MiddleCenter); UIKit.Place(v.rectTransform, 0.5f, 0, 0.5f, 0, 0, 14, 740, 30);
+            var v = UIKit.Label(col.transform, "v0.2.1  ·  Almanya ve Türkiye tam odak ağaçlarıyla", 19, Theme.TextDim, TextAnchor.MiddleCenter); UIKit.Place(v.rectTransform, 0.5f, 0, 0.5f, 0, 0, 14, 740, 30);
         }
 
         public override void Refresh()
@@ -179,7 +179,7 @@ namespace IronDawn
                 var b = UIKit.Btn(body, names[i], i == 3 ? Theme.BtnDanger : (i == 0 ? Theme.BtnAccent : Theme.Btn), acts[i], 32);
                 UIKit.Place((RectTransform)b.transform, 0.5f, 1, 0.5f, 1, 0, -4 - i * 112, 600, 100);
             }
-            bSfx = UIKit.IconBtn(body, "sound", "Ses: Açık", Theme.Btn, () => { Sfx.ToggleSound(); Refresh(); }, 46); UIKit.Place((RectTransform)bSfx.transform, 0.5f, 1, 0.5f, 1, -152, -460, 296, 120);
+            bSfx = UIKit.IconBtn(body, "sound", "Ses: Açık", Theme.Btn, () => { Sfx.ToggleSound(); if (DevTools.SoundTap()) Sfx.ToggleSound(); Refresh(); }, 46); UIKit.Place((RectTransform)bSfx.transform, 0.5f, 1, 0.5f, 1, -152, -460, 296, 120);
             bMus = UIKit.IconBtn(body, "music", "Müzik: Açık", Theme.Btn, () => { Sfx.ToggleMusic(); Refresh(); }, 46); UIKit.Place((RectTransform)bMus.transform, 0.5f, 1, 0.5f, 1, 152, -460, 296, 120);
         }
         public override void Refresh()
@@ -198,13 +198,17 @@ namespace IronDawn
         Queue<KeyValuePair<GameEvent, Country>> queue = new Queue<KeyValuePair<GameEvent, Country>>();
         public EventPopup(Transform parent)
         {
-            GameObject go; var body = UIManager.Modal(parent, "", 1100, 800, null, out go); root = go;
+            GameObject go; var body = UIManager.Modal(parent, "", 640, 660, null, out go); root = go;
             var frame = body.parent;
-            title = UIKit.Label(frame, "", 46, Theme.Accent, TextAnchor.MiddleCenter, FontStyle.Bold); UIKit.Place(title.rectTransform, 0.5f, 1, 0.5f, 1, 0, -26, 1000, 80);
-            evFlag = UIKit.Flag(frame, null, 108, 72); UIKit.PlaceFlag(evFlag, 0, 1, 0, 1, 22, -22, 108, 72);
-            var band = UIKit.Panel(frame, new Color(0.3f, 0.12f, 0.1f, 1f), false, "Band"); UIKit.Place(band.rectTransform, 0.5f, 1, 0.5f, 1, 0, -112, 1040, 10);
-            desc = UIKit.Label(frame, "", 30, Theme.Text, TextAnchor.UpperLeft); UIKit.Place(desc.rectTransform, 0.5f, 1, 0.5f, 1, 0, -140, 980, 280);
-            opts = UIKit.R(frame, "Opts"); UIKit.Place(opts, 0.5f, 0, 0.5f, 0, 0, 30, 980, 260);
+            root.GetComponent<Image>().color = new Color(0, 0, 0, 0.15f);
+            UIKit.Place((RectTransform)frame, 1, 0.5f, 1, 0.5f, -10, 0, 640, 660);
+            title = UIKit.Label(frame, "", 30, Theme.Accent, TextAnchor.MiddleLeft, FontStyle.Bold); UIKit.Place(title.rectTransform, 0, 1, 0, 1, 130, -16, 490, 76);
+            title.resizeTextForBestFit = true; title.resizeTextMinSize = 18; title.resizeTextMaxSize = 30;
+            evFlag = UIKit.Flag(frame, null, 108, 72); UIKit.PlaceFlag(evFlag, 0, 1, 0, 1, 18, -20, 96, 64);
+            var band = UIKit.Panel(frame, new Color(0.3f, 0.12f, 0.1f, 1f), false, "Band"); UIKit.Place(band.rectTransform, 0.5f, 1, 0.5f, 1, 0, -98, 610, 5);
+            desc = UIKit.Label(frame, "", 22, Theme.Text, TextAnchor.UpperLeft); UIKit.Place(desc.rectTransform, 0.5f, 1, 0.5f, 1, 0, -118, 600, 200);
+            desc.resizeTextForBestFit = true; desc.resizeTextMinSize = 15; desc.resizeTextMaxSize = 22;
+            opts = UIKit.R(frame, "Opts"); UIKit.Place(opts, 0.5f, 0, 0.5f, 0, 0, 14, 610, 320);
             var vl = opts.gameObject.AddComponent<VerticalLayoutGroup>(); vl.spacing = 10; vl.childControlHeight = true; vl.childControlWidth = true; vl.childForceExpandHeight = false; vl.childAlignment = TextAnchor.LowerCenter;
         }
 
@@ -228,9 +232,9 @@ namespace IronDawn
                 int oi = i; var o = cur.options[i];
                 var sb = new System.Text.StringBuilder(o.text);
                 var b = UIKit.Btn(opts, "", Theme.Btn, () => { Events.Choose(cur, oi, cc); Next(); }, 28); UIKit.Item((RectTransform)b.transform, 100);
-                var t = UIKit.Label(b.transform, o.text, 28, Theme.Text, TextAnchor.UpperLeft, FontStyle.Bold); UIKit.Stretch(t.rectTransform, 20, 8, 20, 6); 
+                var t = UIKit.Label(b.transform, o.text, 22, Theme.Text, TextAnchor.UpperLeft, FontStyle.Bold); UIKit.Stretch(t.rectTransform, 20, 8, 20, 6); 
                 var fx = new System.Text.StringBuilder(); foreach (var e in o.effects) if (e.text != null) { if (fx.Length > 0) fx.Append("  ·  "); fx.Append(e.text); }
-                var s = UIKit.Label(b.transform, fx.ToString(), 20, Theme.TextDim, TextAnchor.LowerLeft); UIKit.Stretch(s.rectTransform, 20, 6, 20, 40);
+                var s = UIKit.Label(b.transform, fx.ToString(), 17, Theme.TextDim, TextAnchor.LowerLeft); UIKit.Stretch(s.rectTransform, 20, 6, 20, 40);
                 t.rectTransform.offsetMin = new Vector2(20, 40);
             }
         }

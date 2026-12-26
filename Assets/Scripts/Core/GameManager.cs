@@ -38,6 +38,8 @@ namespace IronDawn
             Screen.autorotateToPortrait = false; Screen.autorotateToPortraitUpsideDown = false;
 
             Sfx.Init();
+            UIKit.Init();
+            DevTools.Init();
             Game.NewGame("GER");
             Game.inGame = false;
 
