@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 namespace IronDawn
 {
-    public class HUD : MonoBehaviour
+    public partial class HUD : MonoBehaviour
     {
         public static HUD I;
         Canvas canvas, flagCanvas, labelCanvas;
@@ -49,7 +49,7 @@ namespace IronDawn
             var line = UIKit.Panel(bg.transform, Theme.Accent, false, "Line"); var lrt = line.rectTransform; lrt.anchorMin = Vector2.zero; lrt.anchorMax = new Vector2(1, 0); lrt.pivot = new Vector2(0.5f, 0); lrt.anchoredPosition = Vector2.zero; lrt.sizeDelta = new Vector2(0, 3);
             safe = UIKit.R(canvas.transform, "Safe"); UIKit.ApplySafeArea(safe);
             hudRoot = safe.gameObject;
-            BuildTopBar(); BuildFocusBar(); BuildBottomMenu(); BuildSpeed(); BuildProvincePanel(); BuildUnitPanel();
+            BuildTopBar(); BuildFocusBar(); BuildBottomMenu(); BuildSpeed(); BuildProvincePanel(); BuildUnitPanel(); BuildWarUI();
             toastRoot = UIKit.R(safe, "Toasts"); UIKit.Place(toastRoot, 1, 1, 1, 1, -10, -92, 390, 300);
             Game.OnNotify += Toast;
             Selection.Changed += RefreshPanels;
@@ -60,7 +60,7 @@ namespace IronDawn
         public void SetVisible(bool v)
         {
             topBg.SetActive(v); hudRoot.SetActive(v); flagRoot.gameObject.SetActive(v); labelRoot.gameObject.SetActive(v);
-            if (v) { RefreshTop(); RefreshPanels(); }
+            if (v) { ResetWarUI(); RefreshTop(); RefreshPanels(); }
         }
 
         // ------------------ ust cubuk ------------------
@@ -204,11 +204,8 @@ namespace IronDawn
             unitTitle = UIKit.Label(p.transform, "", 25, Theme.Text, TextAnchor.MiddleLeft, FontStyle.Bold); UIKit.Place(unitTitle.rectTransform, 0, 1, 0, 1, 16, -12, 340, 56);
             var close = UIKit.IconBtn(p.transform, "close", null, Theme.BtnDanger, () => Selection.Clear(), 28); UIKit.Place((RectTransform)close.transform, 1, 1, 1, 1, -10, -10, 68, 58);
             ScrollRect sr; unitList = UIKit.Scroll(p.transform, true, false, out sr);
-            var srt = (RectTransform)sr.transform; srt.anchorMin = Vector2.zero; srt.anchorMax = Vector2.one; srt.offsetMin = new Vector2(8, 112); srt.offsetMax = new Vector2(-8, -76);
-            var stop = UIKit.Btn(p.transform, "Dur", Theme.Btn, () => { foreach (var d in Selection.units) { d.path.Clear(); d.prog = 0; } RefreshPanels(); }, 24);
-            UIKit.Place((RectTransform)stop.transform, 0, 0, 0, 0, 10, 38, 150, 68);
-            var all = UIKit.Btn(p.transform, "Tümünü Seç", Theme.Btn, () => { var l = new List<Division>(); foreach (var d in Game.divisions) if (d.prov == Selection.province && d.owner == Game.playerTag) l.Add(d); Selection.SelectUnits(l, Selection.province); }, 24);
-            UIKit.Place((RectTransform)all.transform, 1, 0, 1, 0, -10, 38, 280, 68);
+            var srt = (RectTransform)sr.transform; srt.anchorMin = Vector2.zero; srt.anchorMax = Vector2.one; srt.offsetMin = new Vector2(8, 178); srt.offsetMax = new Vector2(-8, -76);
+            BuildUnitButtons(p.transform);
             var hint = UIKit.Label(p.transform, "Hedef için haritada bir yere dokun", 17, Theme.TextDim, TextAnchor.MiddleCenter); UIKit.Place(hint.rectTransform, 0.5f, 0, 0.5f, 0, 0, 6, 430, 26);
             unitPanel.gameObject.SetActive(false);
         }
@@ -218,6 +215,7 @@ namespace IronDawn
         {
             if (!Game.inGame || !hudRoot.activeSelf) return;
             if (Time.unscaledTime > nextRefresh) { nextRefresh = Time.unscaledTime + 0.25f; RefreshTop(); }
+            UpdateWarUI();
             // toast omru
             for (int i = toasts.Count - 1; i >= 0; i--)
             {
@@ -252,12 +250,15 @@ namespace IronDawn
             var me = Game.Player; if (me == null) return;
             // birlik paneli
             bool hasUnits = Selection.units.Count > 0;
+            if (!hasUnits) pickingFront = false;
             unitPanel.gameObject.SetActive(hasUnits);
             if (hasUnits)
             {
                 unitTitle.text = "Seçili Birlikler (" + Selection.units.Count + ")";
                 UIKit.ClearChildren(unitList);
-                foreach (var d in Selection.units)
+                RefreshUnitButtons();
+                if (pickingFront) DrawFrontPicker();
+                else foreach (var d in Selection.units)
                 {
                     var row = UIKit.Panel(unitList, Theme.PanelLight, true, "Row"); UIKit.Item(row.rectTransform, 68);
                     var n = UIKit.Label(row.transform, d.name, 20, Theme.Text, TextAnchor.UpperLeft, FontStyle.Bold); UIKit.Place(n.rectTransform, 0, 1, 0, 1, 12, -6, 300, 28);
@@ -329,12 +330,20 @@ namespace IronDawn
         Dictionary<string, int> ownerIdx = new Dictionary<string, int>();
         const float CW = 84f, CH = 36f;
 
+        // model gosterilecek temsilci birlikler: kimlik -> ayaklarinin dunya konumu
+        public readonly Dictionary<int, Vector3> models = new Dictionary<int, Vector3>();
+        class Bubble { public RectTransform rt; public Image bg; public Text txt; public int prov; }
+        List<Bubble> bubbles = new List<Bubble>(); int bubbleCount;
+        const float ModelH = 86f, ModelDist = 75f;
+
         void LateUpdate()
         {
+            models.Clear();
             if (!Game.inGame || MapCamera.I == null || !hudRoot.activeSelf) return;
             var cam = MapCamera.I.cam;
             float sf = flagCanvas.scaleFactor;
             float dist = MapCamera.I.dist;
+            bool figures = dist < ModelDist;
             var byProv = new Dictionary<int, Stack>();
             foreach (var d in Game.divisions)
             {
@@ -342,7 +351,8 @@ namespace IronDawn
                 bool mine = d.owner == Game.playerTag;
                 if (!mine && !d.selected && dist >= 26f && !Game.Allied(Game.playerTag, d.owner) && !Game.AtWar(Game.playerTag, d.owner)) continue;
                 int owner; if (!ownerIdx.TryGetValue(d.owner, out owner)) { owner = Game.countries.FindIndex(c => c.tag == d.owner); ownerIdx[d.owner] = owner; }
-                int key = d.prov * 256 + owner;
+                // hareket edenler ayri gosterilir ki yuruyusu gorulsun
+                int key = d.prov * 512 + owner * 2 + (d.path.Count > 0 ? 1 : 0);
                 Stack st; if (!byProv.TryGetValue(key, out st)) { st = new Stack { key = key, prov = d.prov, owner = d.owner, units = new List<Division>() }; byProv[key] = st; }
                 st.units.Add(d);
             }
@@ -351,11 +361,12 @@ namespace IronDawn
             // sira her karede ayni olmali; aksi halde sayaclar titrer
             order.Sort((x, y) => x.pri != y.pri ? y.pri.CompareTo(x.pri) : x.key.CompareTo(y.key));
             // ekranda yakin duran ayni ulke yiginlari tek sayacta toplanir
-            float mx = dist < 22f ? 0f : dist < 120f ? 130f : 210f, my = mx * 0.6f;
+            float mx = dist < 14f ? 0f : dist < 120f ? 130f : 210f, my = figures ? 130f : mx * 0.6f;
+            float tall = figures ? CH + ModelH : CH;
             var clusters = new List<Stack>();
             foreach (var st in order)
             {
-                Vector3 sp = cam.WorldToScreenPoint(Game.provs[st.prov].pos);
+                Vector3 sp = cam.WorldToScreenPoint(UnitVisuals.WorldPos(st.units[0]));
                 if (sp.z < 0 || sp.x < -150 || sp.y < -150 || sp.x > Screen.width + 150 || sp.y > Screen.height + 150) continue;
                 st.at = new Vector2(sp.x / sf, sp.y / sf);
                 Stack into = null;
@@ -365,14 +376,14 @@ namespace IronDawn
             shown.Clear();
             var placed = new List<Vector2>();
             int used = 0;
-            var offsets = new[] { Vector2.zero, new Vector2(0, CH + 3), new Vector2(0, -CH - 3), new Vector2(CW + 3, 0), new Vector2(-CW - 3, 0) };
+            var offsets = new[] { Vector2.zero, new Vector2(CW + 3, 0), new Vector2(-CW - 3, 0), new Vector2(0, -tall - 3), new Vector2(0, tall + 3) };
             foreach (var st in clusters)
             {
                 Vector2 at = st.at; bool free = false;
                 foreach (var o in offsets)
                 {
                     at = st.at + o; free = true;
-                    foreach (var q in placed) if (Mathf.Abs(q.x - at.x) < CW + 1 && Mathf.Abs(q.y - at.y) < CH + 1) { free = false; break; }
+                    foreach (var q in placed) if (Mathf.Abs(q.x - at.x) < CW + 1 && Mathf.Abs(q.y - at.y) < tall) { free = false; break; }
                     if (free) break;
                 }
                 if (!free) { if (st.pri < 2) continue; at = st.at; }
@@ -391,10 +402,57 @@ namespace IronDawn
                 w.txt.text = l.Count + (fight ? " !" : "");
                 w.txt.color = fight ? new Color(1f, 0.6f, 0.45f) : Color.white;
                 UIKit.SetBar(w.barFill, str / (100f * l.Count));
-                w.rt.anchoredPosition = at;
+                // asker modelinde sayac ayaklarin altinda durur
+                w.rt.anchoredPosition = figures ? at + new Vector2(0, -2f) : at + new Vector2(0, CH * 0.5f);
+                if (figures)
+                {
+                    Vector3 ground;
+                    var rep = l[0]; foreach (var x in l) if (UnitVisuals.RepScore(x) > UnitVisuals.RepScore(rep)) rep = x;
+                    if (MapRenderer.Raycast(cam, at * sf, out ground)) models[rep.id] = ground;
+                }
             }
             for (int i = used; i < flags.Count; i++) flags[i].btn.gameObject.SetActive(false);
+            UpdateBubbles(cam, sf, dist);
             UpdateLabels(cam, sf);
+        }
+
+        void UpdateBubbles(Camera cam, float sf, float dist)
+        {
+            bubbleCount = 0;
+            var seen = new HashSet<int>();
+            foreach (var d in Game.divisions)
+            {
+                if (!d.fighting || seen.Contains(d.fightTarget)) continue;
+                var t = Game.provs[d.fightTarget];
+                bool ours = d.owner == Game.playerTag || t.controller == Game.playerTag || Game.Allied(Game.playerTag, d.owner) || Game.Allied(Game.playerTag, t.controller);
+                if (!ours && dist > 30f) continue;
+                seen.Add(d.fightTarget);
+                Vector3 sp = cam.WorldToScreenPoint(Vector3.Lerp(Game.provs[d.prov].pos, t.pos, 0.6f));
+                if (sp.z < 0 || sp.x < 0 || sp.y < 0 || sp.x > Screen.width || sp.y > Screen.height) continue;
+                var att = new List<Division>(); var def = new List<Division>(); float chance;
+                if (!Sim.Battle(d.fightTarget, att, def, out chance)) continue;
+                bool weAttack = att.Exists(x => x.owner == Game.playerTag || Game.Allied(Game.playerTag, x.owner));
+                var b = GetBubble(bubbleCount++);
+                b.prov = d.fightTarget;
+                b.rt.anchoredPosition = new Vector2(sp.x / sf, sp.y / sf);
+                b.bg.color = !ours ? new Color(0.35f, 0.35f, 0.38f) : (chance >= 0.5f) == weAttack ? new Color(0.2f, 0.55f, 0.25f) : new Color(0.7f, 0.2f, 0.18f);
+                b.txt.text = "⚔ " + Mathf.RoundToInt((weAttack || !ours ? chance : 1f - chance) * 100f);
+                if (bubbleCount >= 30) break;
+            }
+            for (int i = bubbleCount; i < bubbles.Count; i++) bubbles[i].rt.gameObject.SetActive(false);
+        }
+
+        Bubble GetBubble(int i)
+        {
+            while (bubbles.Count <= i)
+            {
+                var bg = UIKit.Panel(flagRoot, Color.black, true, "Battle"); bg.raycastTarget = false;
+                var rt = bg.rectTransform; rt.anchorMin = rt.anchorMax = Vector2.zero; rt.sizeDelta = new Vector2(78, 46); rt.pivot = new Vector2(0.5f, 0.5f);
+                var t = UIKit.Label(bg.transform, "", 21, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold); UIKit.Stretch(t.rectTransform);
+                bubbles.Add(new Bubble { rt = rt, bg = bg, txt = t });
+            }
+            bubbles[i].rt.gameObject.SetActive(true); bubbles[i].rt.SetAsLastSibling();
+            return bubbles[i];
         }
 
         int Priority(List<Division> l)
@@ -412,7 +470,7 @@ namespace IronDawn
                 var border = UIKit.Panel(flagRoot, Color.black, true, "Flag");
                 border.raycastTarget = false;
                 w.border = border;
-                w.rt = border.rectTransform; w.rt.anchorMin = w.rt.anchorMax = Vector2.zero; w.rt.sizeDelta = new Vector2(CW, CH); w.rt.pivot = new Vector2(0.5f, 0f);
+                w.rt = border.rectTransform; w.rt.anchorMin = w.rt.anchorMax = Vector2.zero; w.rt.sizeDelta = new Vector2(CW, CH); w.rt.pivot = new Vector2(0.5f, 1f);
                 var b = border.gameObject.AddComponent<Button>(); b.enabled = false; w.btn = b;
                 var trt = UIKit.R(border.transform, "Tex"); UIKit.Place(trt, 0, 1, 0, 1, 3, -3, 40, 27);
                 w.flag = trt.gameObject.AddComponent<RawImage>(); w.flag.raycastTarget = false;
@@ -431,12 +489,20 @@ namespace IronDawn
         {
             if (!hudRoot.activeSelf) return false;
             Vector2 p = screen / flagCanvas.scaleFactor;
+            for (int i = 0; i < bubbleCount && i < bubbles.Count; i++)
+            {
+                Vector2 c = bubbles[i].rt.anchoredPosition;
+                if (Mathf.Abs(p.x - c.x) < 48f && Mathf.Abs(p.y - c.y) < 34f) { Sfx.Play("click", 0.7f); OpenBattle(bubbles[i].prov); return true; }
+            }
             FlagWidget best = null; float bd = float.MaxValue;
             foreach (var w in shown)
             {
-                Vector2 c = w.rt.anchoredPosition + new Vector2(0, CH * 0.5f);
+                // dokunma alani sayaci ve ustundeki askeri kapsar
+                float up = MapCamera.I.dist < ModelDist ? ModelH : 16f;
+                float top = w.rt.anchoredPosition.y + up, bottom = w.rt.anchoredPosition.y - CH - 14f;
+                Vector2 c = new Vector2(w.rt.anchoredPosition.x, (top + bottom) * 0.5f);
                 float dx = Mathf.Abs(p.x - c.x), dy = Mathf.Abs(p.y - c.y);
-                if (dx > CW * 0.5f + 18f || dy > CH * 0.5f + 22f) continue;
+                if (dx > CW * 0.5f + 16f || dy > (top - bottom) * 0.5f) continue;
                 float d = dx * dx + dy * dy;
                 if (d < bd) { bd = d; best = w; }
             }

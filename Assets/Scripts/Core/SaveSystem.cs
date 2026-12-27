@@ -10,7 +10,7 @@ namespace IronDawn
         public string tag; public bool alive; public float pp, stability, warSupport, manpower; public int ideology, capital;
         public string faction, curFocus, leader; public float focusProg;
         public string[] atWar, guarantees, flags, doneFocus, modKeys, cdKeys;
-        public float[] modVals; public int[] cdVals, pool;
+        public float losses; public float[] modVals; public int[] cdVals, pool;
         public int[] lineType, lineFac; public float[] lineProg;
         public int[] buildProv; public bool[] buildMil; public float[] buildProg;
     }
@@ -20,7 +20,7 @@ namespace IronDawn
     [Serializable] public class SaveData
     {
         public int version = 3; public bool alternate; public string player; public long dateTicks; public int nextDiv;
-        public CountrySave[] countries; public DivSave[] divs; public ProvSave[] provs; public FactionSave[] factions;
+        public ArmyGroup[] groups; public CountrySave[] countries; public DivSave[] divs; public ProvSave[] provs; public FactionSave[] factions;
         public string[] fired, scripts, ucKeys; public int[] ucVals;
     }
 
@@ -39,7 +39,7 @@ namespace IronDawn
                 {
                     var cs = new CountrySave
                     {
-                        tag = c.tag, alive = c.alive, pp = c.pp, stability = c.stability, warSupport = c.warSupport, manpower = c.manpower, ideology = (int)c.ideology, capital = c.capital,
+                        tag = c.tag, alive = c.alive, losses = c.losses, pp = c.pp, stability = c.stability, warSupport = c.warSupport, manpower = c.manpower, ideology = (int)c.ideology, capital = c.capital,
                         faction = c.faction, curFocus = c.curFocus, focusProg = c.focusProg,
                         atWar = ToArr(c.atWar), guarantees = ToArr(c.guarantees), flags = ToArr(c.flags), doneFocus = c.doneFocus.ToArray(), pool = c.pool
                     };
@@ -55,6 +55,7 @@ namespace IronDawn
                     cl.Add(cs);
                 }
                 s.countries = cl.ToArray();
+                s.groups = Game.groups.ToArray();
                 var dl = new List<DivSave>();
                 foreach (var d in Game.divisions) dl.Add(new DivSave { id = d.id, type = (int)d.type, prov = d.prov, owner = d.owner, name = d.name, strength = d.strength, org = d.org, prog = d.prog, cooldown = d.cooldown, path = d.path.ToArray() });
                 s.divs = dl.ToArray();
@@ -87,7 +88,7 @@ namespace IronDawn
                 foreach (var cs in s.countries)
                 {
                     var c = Game.C(cs.tag); if (c == null) continue;
-                    c.alive = cs.alive; c.pp = cs.pp; c.stability = cs.stability; c.warSupport = cs.warSupport; c.manpower = cs.manpower; c.ideology = (Ideology)cs.ideology; c.capital = cs.capital;
+                    c.alive = cs.alive; c.losses = cs.losses; c.pp = cs.pp; c.stability = cs.stability; c.warSupport = cs.warSupport; c.manpower = cs.manpower; c.ideology = (Ideology)cs.ideology; c.capital = cs.capital;
                     c.faction = string.IsNullOrEmpty(cs.faction) ? null : cs.faction; c.curFocus = string.IsNullOrEmpty(cs.curFocus) ? null : cs.curFocus; c.focusProg = cs.focusProg;
                     c.atWar = new HashSet<string>(cs.atWar ?? new string[0]); c.guarantees = new HashSet<string>(cs.guarantees ?? new string[0]); c.flags = new HashSet<string>(cs.flags ?? new string[0]);
                     c.doneFocus = new List<string>(cs.doneFocus ?? new string[0]); c.pool = cs.pool != null && cs.pool.Length == 4 ? cs.pool : new int[4];
@@ -109,6 +110,7 @@ namespace IronDawn
                 foreach (var fs in s.factions) { var f = new Faction { id = fs.id, name = fs.name, leader = fs.leader }; f.members.AddRange(fs.members); Game.factions[f.id] = f; }
                 Game.firedEvents = new HashSet<string>(s.fired ?? new string[0]); Game.doneScripts = new HashSet<string>(s.scripts ?? new string[0]);
                 Game.unitCounter.Clear(); if (s.ucKeys != null) for (int i = 0; i < s.ucKeys.Length; i++) Game.unitCounter[s.ucKeys[i]] = s.ucVals[i];
+                Game.groups.Clear(); if (s.groups != null) Game.groups.AddRange(s.groups);
                 Sim.RecalcFactories();
                 return true;
             }

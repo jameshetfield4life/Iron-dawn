@@ -162,109 +162,89 @@ namespace IronDawn
             return v;
         }
 
-        // her eyalette (hava ayri) yalnizca bir temsilci birlik modeli gosterilir
-        static float RepScore(Division d)
+        public static float RepScore(Division d)
         {
-            return (d.selected ? 1000f : 0f) + (d.fighting ? 500f : 0f) + (d.path.Count > 0 ? 250f : 0f) + (d.owner == Game.playerTag ? 100f : 0f)
-                + (d.type == UnitType.Armor ? 20f : 0f) - d.id * 0.0001f;
+            return (d.selected ? 1000f : 0f) + (d.fighting ? 500f : 0f) + (d.path.Count > 0 ? 250f : 0f) + (d.type == UnitType.Armor ? 20f : 0f);
+        }
+
+        // birligin haritadaki konumu (yoldaysa iki bolge arasinda)
+        public static Vector3 WorldPos(Division d)
+        {
+            var p = Game.provs[d.prov];
+            Vector3 pos = p.pos;
+            if (d.path.Count > 0)
+            {
+                var q = Game.provs[d.path[0]];
+                // dunya kenarindan gecislerde haritayi boydan boya katetme
+                if (Mathf.Abs(q.pos.x - p.pos.x) < MapData.W * MapData.Scale * 0.5f) pos = Vector3.Lerp(p.pos, q.pos, Mathf.Clamp01(d.fighting ? 0.4f : d.prog));
+            }
+            float flat = Mathf.InverseLerp(28f, 55f, MapCamera.I.dist);
+            pos.y = Mathf.Lerp(pos.y, Mathf.Min(pos.y, 0.1f), flat);
+            return pos;
         }
 
         void Sync()
         {
             resync = false;
-            var best = new Dictionary<int, Division>();
-            foreach (var d in Game.divisions)
-            {
-                int key = d.prov * 2 + (d.type == UnitType.Air ? 1 : 0);
-                Division o; if (!best.TryGetValue(key, out o) || RepScore(d) > RepScore(o)) best[key] = d;
-            }
-            var reps = new HashSet<int>(); foreach (var d in best.Values) reps.Add(d.id);
             var alive = new HashSet<int>();
             foreach (var d in Game.divisions) alive.Add(d.id);
-            foreach (var d in best.Values)
-                if (!views.ContainsKey(d.id)) { var nv = Create(d); views[d.id] = nv; nv.pos = Game.provs[d.prov].pos; }
             var rem = new List<int>();
-            foreach (var kv in views)
-            {
-                kv.Value.rep = reps.Contains(kv.Key);
-                if (!alive.Contains(kv.Key)) rem.Add(kv.Key);
-                else if (!kv.Value.rep) kv.Value.root.SetActive(false);
-            }
+            foreach (var kv in views) if (!alive.Contains(kv.Key)) rem.Add(kv.Key);
             foreach (var id in rem) { Destroy(views[id].root); views.Remove(id); }
         }
 
         void LateUpdate()
         {
-            if (!Game.inGame || MapCamera.I == null) return;
+            if (!Game.inGame || MapCamera.I == null || HUD.I == null) return;
             if (resync) Sync();
             float dist = MapCamera.I.dist;
-            scale = 0.6f; // sabit dunya boyutu: uzaklastikca kuculur
-            // haritayi kalabaliklastirmamak icin modeller yalnizca yakinda gorunur
+            // HoI4 gibi: asker ekranda hep ayni boyda, sayaci ayaklarinin altinda
+            scale = Mathf.Clamp(dist * 0.048f, 0.4f, 3.6f);
             float t = Time.time;
+            var models = HUD.I.models;
+            foreach (var d in Game.divisions)
+                if (models.ContainsKey(d.id) && !views.ContainsKey(d.id)) views[d.id] = Create(d);
+            float camPitch = MapCamera.I.cam.transform.eulerAngles.x;
+            var lean = Quaternion.Euler(Mathf.Max(0f, camPitch - 38f), 0f, 0f); // tepeden bakista figur kameraya yatar
             foreach (var v in views.Values)
             {
                 var d = v.d; var p = Game.provs[d.prov];
-                bool vis = v.rep && (dist < 22f || (dist < 45f && (d.fighting || d.selected || d.path.Count > 0)));
-                bool was = v.root.activeSelf;
-                v.root.SetActive(vis);
+                Vector3 ground;
+                bool vis = models.TryGetValue(d.id, out ground);
+                if (v.root.activeSelf != vis) v.root.SetActive(vis);
                 if (!vis) continue;
-                Vector3 basePos = p.pos; Vector3 dir = Vector3.zero;
-                if (d.path.Count > 0)
-                {
-                    var q = Game.provs[d.path[0]];
-                    float pr = d.fighting ? 0.85f : d.prog;
-                    dir = q.pos - p.pos;
-                    // dunya kenarindan gecislerde haritayi boydan boya katetme
-                    if (Mathf.Abs(dir.x) < MapData.W * MapData.Scale * 0.5f) basePos = Vector3.Lerp(p.pos, q.pos, Mathf.Clamp01(pr));
-                    else dir.x = -dir.x;
-                }
-                Vector3 target = basePos;
-                if (!p.IsSea && d.type != UnitType.Air) target = ModelFactory.ClearOfCity(target, 0.4f);
-                target.y = MapData.SurfaceY(target);
-                if (!was || (v.pos - target).sqrMagnitude > 100f) v.pos = target;
-                v.pos = Vector3.Lerp(v.pos, target, 1f - Mathf.Exp(-6f * Time.deltaTime));
+                float flat = Mathf.InverseLerp(28f, 55f, dist);
+                ground.y = p.IsSea ? 0.1f : Mathf.Lerp(MapData.SurfaceY(ground), 0.1f, flat) + 0.05f;
+                v.root.transform.position = ground;
+                v.root.transform.rotation = lean;
                 bool atSea = p.IsSea && d.type != UnitType.Navy && d.type != UnitType.Air;
                 if (atSea != v.atSea)
                 {
                     // denizdeki kara birligi nakliye gemisine biner
                     v.atSea = atSea;
                     var land = d.type == UnitType.Armor ? ModelFactory.Tank() : ModelFactory.Soldier(d.owner);
-                    for (int i = 0; i < v.filters.Length; i++) { v.filters[i].sharedMesh = atSea ? ModelFactory.Transport() : land; v.bodies[i].gameObject.SetActive(!atSea || i == 0); }
+                    v.filters[0].sharedMesh = atSea ? ModelFactory.Transport() : land;
                 }
-                if (p.IsSea) v.pos.y = 0f;
-                v.root.transform.position = v.pos;
-                v.root.transform.localScale = Vector3.one * scale * (d.type == UnitType.Infantry ? 0.85f : 0.65f);
+                float size = d.type == UnitType.Infantry && !atSea ? 1f : d.type == UnitType.Armor && !atSea ? 0.62f : 0.55f;
+                v.root.transform.localScale = Vector3.one * scale * size;
+                // yatik figurun arka kismi zemine gomulmesin
+                v.root.transform.position = ground + Vector3.up * 0.35f * scale * size;
                 bool moving = d.path.Count > 0 && !d.fighting;
-                if (dir.sqrMagnitude > 0.01f) v.yawAngle = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
-                else if (d.fighting) v.yawAngle = 0f;
-                for (int i = 0; i < v.bodies.Length; i++)
+                v.yawAngle = d.type == UnitType.Infantry ? 155f : 120f;
+                if (d.path.Count > 0)
                 {
-                    var b = v.bodies[i];
-                    if (atSea || d.type == UnitType.Navy)
-                    {
-                        float bobS = Mathf.Sin(t * 1.6f + v.phase + i * 2f);
-                        b.localPosition = new Vector3(0f, bobS * 0.04f, 0f);
-                        b.localRotation = Quaternion.Euler(bobS * 1.5f, v.yawAngle, 0);
-                    }
-                    else if (d.type == UnitType.Infantry)
-                    {
-                        float bob = moving ? Mathf.Abs(Mathf.Sin(t * 9f + v.phase + i)) * 0.12f : 0f;
-                        b.localPosition = new Vector3(0f, bob, 0f); b.localRotation = Quaternion.Euler(0, v.yawAngle, 0);
-                    }
-                    else if (d.type == UnitType.Armor)
-                    {
-                        b.localPosition = Vector3.zero; b.localRotation = Quaternion.Euler(0, v.yawAngle, 0);
-                    }
-                    else
-                    {
-                        float a = t * 0.9f + v.phase + i * 3.14f;
-                        float r = moving ? 0f : 1.4f;
-                        b.localPosition = new Vector3(Mathf.Cos(a) * r, 3.2f + Mathf.Sin(t * 2f + i) * 0.2f, Mathf.Sin(a) * r);
-                        b.localRotation = moving ? Quaternion.Euler(0, v.yawAngle, 0) : Quaternion.Euler(0, -a * Mathf.Rad2Deg, 12f);
-                    }
-                    bool shoot = !atSea && d.fighting && d.type != UnitType.Air && ((int)(t * 8f + v.phase * 3f + i * 2) % 3 == 0);
-                    if (v.flashes[i].activeSelf != shoot) v.flashes[i].SetActive(shoot);
+                    Vector3 dir = Game.provs[d.path[0]].pos - p.pos;
+                    v.yawAngle = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
                 }
+                var b = v.bodies[0];
+                float bob = 0f;
+                if (atSea || d.type == UnitType.Navy) bob = Mathf.Sin(t * 1.6f + v.phase) * 0.05f;
+                else if (moving && d.type == UnitType.Infantry) bob = Mathf.Abs(Mathf.Sin(t * 8f + v.phase)) * 0.09f;
+                else if (d.type == UnitType.Air) bob = 0.5f + Mathf.Sin(t * 2f + v.phase) * 0.12f;
+                b.localPosition = new Vector3(0f, bob, 0f);
+                b.localRotation = Quaternion.Euler(0, v.yawAngle, 0);
+                bool shoot = !atSea && d.fighting && d.type != UnitType.Air && ((int)(t * 8f + v.phase * 3f) % 3 == 0);
+                if (v.flashes[0].activeSelf != shoot) v.flashes[0].SetActive(shoot);
             }
             UpdatePathLine();
         }

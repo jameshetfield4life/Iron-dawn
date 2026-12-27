@@ -99,6 +99,9 @@ def soldier(kind):
         m.box((sx,0.64,0.135),(0.085,0.08,0.05),LEATHER)
         m.box((sx,0.82,0.135),(0.03,0.30,0.012),LEATHER)
         m.box((sx*0.8,0.86,0.143),(0.075,0.06,0.02),uni2)
+    # uzun kaput etegi ve genis omuzlar (HoI4 tarzi tok siluet)
+    m.loft([ring(0.36,0.215,0.155),ring(0.50,0.19,0.14),ring(0.62,0.17,0.128)],T(0.9))
+    for sx in (-0.215,0.215): m.dome((sx,0.91,0.01),0.085,0.075,0.085,uni,8,2)
     m.box((0,0.82,-0.19),(0.27,0.28,0.13),PACK)
     m.cyl((-0.17,0.98,-0.17),(0.17,0.98,-0.17),0.055,0.055,C('57513a'))
     m.cyl((0.15,0.55,-0.13),(0.19,0.55,-0.13),0.07,0.07,STEEL)
@@ -128,6 +131,14 @@ def soldier(kind):
     m.cyl((0.02,0.775,0.33),(-0.13,0.875,0.80),0.018,0.015,GUN,6)
     m.cyl((-0.13,0.875,0.80),(-0.17,0.905,0.94),0.012,0.002,STEEL,4)
     m.box((0.07,0.79,0.2),(0.02,0.03,0.08),GUN,yaw=-18,pitch=-12)
+    # basi ve govdeyi kalinlastir: kucuk ekranda okunakli olsun
+    def fat(v):
+        x,y,z=v
+        if y>1.0: return (x*1.28, 1.0+(y-1.0)*1.22, 0.015+(z-0.015)*1.28) if abs(x)<0.2 and abs(z)<0.2 else v
+        return (x*1.14,y,z*1.14) if z<0.3 else v
+    m.v=[fat(v) for v in m.v]
+    # ayak altinda koyu taban: figur haritadan ayrilir
+    m.cyl((0,-0.02,0.04),(0,0.015,0.04),0.37,0.35,C('17181a'),14)
     return m
 
 def tank():

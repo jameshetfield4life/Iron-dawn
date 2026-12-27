@@ -93,6 +93,7 @@ namespace IronDawn
         public float stability = 0.6f;
         public float warSupport = 0.3f;
         public float manpower = 300f;     // bin kisi
+        public float losses;              // savasta toplam kayip, bin kisi
         public float mpGain = 1.5f;       // gunluk
         public int civ, mil;
 

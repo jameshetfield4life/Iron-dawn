@@ -19,6 +19,7 @@ namespace IronDawn
         public static bool gameOver;
         public static bool historical = true;
         public static bool HasPopup { get { return OnPopupEvent != null; } }
+        public static List<ArmyGroup> groups = new List<ArmyGroup>();
         public static Dictionary<string, int> unitCounter = new Dictionary<string, int>();
         public static HashSet<string> firedEvents = new HashSet<string>();
         public static HashSet<string> doneScripts = new HashSet<string>();
@@ -92,7 +93,7 @@ namespace IronDawn
             rng = new System.Random(isHistorical ? 1939 : Environment.TickCount);
             nextDivId = 1; gameOver = false;
             divisions.Clear(); factions.Clear(); countries.Clear(); byTag.Clear();
-            unitCounter.Clear(); firedEvents.Clear(); doneScripts.Clear();
+            unitCounter.Clear(); firedEvents.Clear(); doneScripts.Clear(); groups.Clear();
 
             var meta = MapData.meta;
             provs = new Province[meta.provinces.Length + 1];

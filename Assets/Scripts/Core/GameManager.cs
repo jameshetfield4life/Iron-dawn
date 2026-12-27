@@ -124,10 +124,21 @@ namespace IronDawn
 
         public void IssueMove(int prov)
         {
+            // elle verilen emir cephe emrinden ustundur
+            var g = Command.GroupOf(Selection.units);
+            if (g != null && !string.IsNullOrEmpty(g.front))
+            {
+                if (Command.Members(g).Count == Selection.units.Count) { g.front = ""; g.attack = false; }
+                else foreach (var d in Selection.units) g.divs.Remove(d.id);
+            }
             string err = Sim.OrderMove(Selection.units, prov);
             if (err != null) HUD.I.Toast(err, 2);
             else { Sfx.Play("move", 0.8f); Selection.Fire(); }
         }
+
+        bool autosave;
+        // uygulama arka plana atilinca otomatik kayit
+        void OnApplicationPause(bool paused) { if (paused && Game.inGame && !Game.gameOver) SaveSystem.Save(); }
 
         // ---------- dongu ----------
         void Update()
@@ -135,7 +146,8 @@ namespace IronDawn
             if (!Game.inGame || Game.gameOver || modal || speed <= 0) return;
             acc += Time.unscaledDeltaTime;
             float iv = Interval[speed]; int n = 0;
-            while (acc >= iv && n < 4) { acc -= iv; Sim.Tick(); n++; }
+            while (acc >= iv && n < 4) { acc -= iv; Sim.Tick(); n++; if (Game.date.Day == 1) autosave = true; }
+            if (autosave && !Game.gameOver) { autosave = false; SaveSystem.Save(); }
             if (acc > iv * 4) acc = 0;
         }
     }
