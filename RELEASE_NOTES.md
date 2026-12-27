@@ -1,21 +1,30 @@
-# Iron Dawn: 1939 v0.3.2
+# Iron Dawn: 1939 v0.4.0
 
-> Derleme ve oyun simülasyonu kontrolünden geçti, cihazda henüz test edilmedi.
+> Derleme kontrolü ve oyun simülasyonundan geçti, cihazda henüz test edilmedi.
 
 ## Kurulum
 **Önce eski sürümü kaldır**, sonra `IronDawn.apk` dosyasını kur. Android 7.0+, 64 bit (ARM64).
 
-## Yenilikler
-- Ordu grupları: tümenleri seç, grup yap, cephe ata, **Savun** veya **Taarruz** emri ver
-- Birlik komutları: Dur, Yarısını Seç, Birleştir
-- Savaş ekranı: haritadaki ⚔ balonuna dokun; güçler, organizasyon, kazanma şansı, arazi etkisi
-- Savaş paneli: sağ alttaki bayraktan kayıplar, işgal oranı ve barış müzakeresi
-- Uyarılar: saldırı, boş odak, boş fabrika, hazır birlik
-- Otomatik kayıt (her ayın başında ve oyundan çıkarken)
-- Daha büyük, yeniden tasarlanan askerler; sayaçlar ayaklarının altında
-- Kuşatılıp geri çekilemeyen birlikler teslim oluyor
+## Ordu ve komuta
+- Az ama büyük tümenler (HoI4 mantığı)
+- Her tümen haritada manga olarak görünür (4 asker + 1 top); güç azaldıkça asker düşer
+- **Ordular** sekmesi: her ordunun kendi sayfası
+- Cephe: "Cephe"ye bas, haritada ülkeye dokun; birlikler sınıra eşit dağılır
+- **Ok Çiz:** parmakla taarruz yönünü çiz
+- **Alan Seç:** kutu çizerek çoklu seçim
 
-## Bilinen eksikler
-- Denge henüz oturmadı: yapay zekâ kendi kendine oynarken İngiltere ve Sovyetler bazen gerçekte olmadığı kadar erken düşüyor
-- Savaş sistemi basit sürüm; 0.4.0'da geliştirilecek
+## Savaş
+- Cephe genişliği ve yedekler
+- İkmal: başkentten ve limanlardan kopan birlik zayıflar
+- Nehir geçişi, kış ve çamur cezaları
+- Zırhlı yarması
+- Gerçek senaryoda büyük güçler, sizin tarafınız almadıkça kolay teslim olmaz (Almanya 1944'e kadar)
 
+## Görsel
+- Akan nehirler
+- Yeni hareket ve taarruz okları
+- Tarihsel bayraklar (Almanya, Arnavut Krallığı ve diğerleri)
+- Yeni logo ve uygulama ikonu
+
+## 0.4.1'e kalanlar
+Generaller, hava desteği, tümen tasarlayıcı, araştırma ağacı.

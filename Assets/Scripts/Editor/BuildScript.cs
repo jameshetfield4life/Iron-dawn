@@ -17,8 +17,8 @@ namespace IronDawn.EditorTools
             PlayerSettings.companyName = "IronDawn";
             PlayerSettings.productName = "Iron Dawn 1939";
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.irondawn.game");
-            PlayerSettings.bundleVersion = "0.3.2";
-            PlayerSettings.Android.bundleVersionCode = 6;
+            PlayerSettings.bundleVersion = "0.4.0";
+            PlayerSettings.Android.bundleVersionCode = 7;
             PlayerSettings.colorSpace = ColorSpace.Gamma;
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToPortrait = false;
@@ -32,6 +32,8 @@ namespace IronDawn.EditorTools
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3, UnityEngine.Rendering.GraphicsDeviceType.Vulkan });
             PlayerSettings.stripEngineCode = false;   // her sey koddan olusturuluyor
             EditorUserBuildSettings.buildAppBundle = false;
+            var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Icon/icon.png");
+            if (icon != null) PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
         }
 
         static void EnsureScene()

@@ -14,6 +14,8 @@ namespace IronDawn
         public bool inputEnabled = true;
         public bool autoOrbit;
         public Action<Vector2> OnTap;
+        // cizim modu (taarruz oku / alan secimi): tek parmak haritayi kaydirmak yerine buraya gider
+        public Action<Vector2, Vector2, bool> Capture;
         public const float MinDist = 9f;
         const float HalfFov = 20f, Edge = 2f;
         float lastMoveTime; int lastTouches;
@@ -182,6 +184,7 @@ namespace IronDawn
 
         void Drag(Vector2 p)
         {
+            if (Capture != null) { moved = true; velocity = Vector3.zero; Capture(startPos, p, false); return; }
             float slop = Mathf.Max(24f, Screen.dpi * 0.08f);
             if (!moved && (p - startPos).magnitude > slop) { moved = true; lastPos = p; }
             if (moved)
@@ -198,6 +201,7 @@ namespace IronDawn
         {
             // parmak durup kalktiysa harita kaymasin
             if (Time.unscaledTime - lastMoveTime > 0.08f) velocity = Vector3.zero;
+            if (Capture != null) { if (tracking && ok) Capture(startPos, p, true); tracking = false; return; }
             if (tracking && ok && !moved && Time.unscaledTime - startTime < 0.6f && OnTap != null) OnTap(p);
             tracking = false;
         }

@@ -35,7 +35,7 @@ namespace IronDawn
         public float progress;
         public static float Cost(UnitType t)
         {
-            switch (t) { case UnitType.Infantry: return 700f; case UnitType.Armor: return 1500f; case UnitType.Navy: return 2400f; default: return 1100f; }
+            switch (t) { case UnitType.Infantry: return 1700f; case UnitType.Armor: return 3600f; case UnitType.Navy: return 4200f; default: return 2600f; }
         }
     }
 
@@ -71,6 +71,7 @@ namespace IronDawn
         public bool seaMove;
         public float cooldown;
         public bool selected;
+        public bool supplied = true;
 
         public float MaxOrg { get { return type == UnitType.Infantry ? 60f : (type == UnitType.Armor ? 45f : (type == UnitType.Navy ? 70f : 50f)); } }
         public float Atk { get { return type == UnitType.Infantry ? 11f : (type == UnitType.Armor ? 28f : (type == UnitType.Navy ? 26f : 16f)); } }

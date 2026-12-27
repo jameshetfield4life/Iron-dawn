@@ -56,11 +56,11 @@ namespace IronDawn
             }
             // tumen tavani: telefonu yormamak ve sonsuz orduyu onlemek icin
             var def = CountryDefs.Get(c.tag);
-            int cap2 = Mathf.Min(80, Mathf.Max(def.inf + def.arm + def.air, 10 + c.mil * 3));
+            int cap2 = Mathf.Min(34, Mathf.Max(Game.StartDivisions(def), 4 + (int)(c.mil * 0.8f)));
             for (int t = 0; t < 3; t++)
             {
                 int guard = 0;
-                while (c.pool[t] > 0 && c.manpower >= 10f && guard++ < 6 && Game.DivisionCount(c.tag) < cap2) { string e; Sim.Deploy(c, (UnitType)t, target, out e); }
+                while (c.pool[t] > 0 && c.manpower >= Sim.DivisionManpower && guard++ < 6 && Game.DivisionCount(c.tag) < cap2) { string e; Sim.Deploy(c, (UnitType)t, target, out e); }
             }
         }
 

@@ -28,7 +28,7 @@ namespace IronDawn
         {
             public Division d; public GameObject root; public Transform[] bodies; public GameObject[] flashes; public float phase;
             public Vector3 pos; public float yawAngle; public bool rep;
-            public MeshFilter[] filters; public Transform flag; public bool atSea;
+            public MeshFilter[] filters; public bool atSea; public int alive; public float[] died;
         }
 
         Dictionary<int, View> views = new Dictionary<int, View>();
@@ -38,7 +38,13 @@ namespace IronDawn
         Material puffMat;
         bool resync = true;
         Transform holder;
-        LineRenderer pathLine;
+        Mesh arrowMesh;
+        List<Vector3> preview;
+        // manga dizilisi (figur boyu birimi): x saga, z ileri
+        static readonly Vector2[] InfForm = { new Vector2(0f, 0.95f), new Vector2(-0.68f, 0.55f), new Vector2(0.68f, 0.55f), new Vector2(-0.45f, -0.05f), new Vector2(0.55f, -0.05f) };
+        static readonly Vector2[] TankForm = { new Vector2(0f, 1.6f), new Vector2(-1.25f, 0.35f), new Vector2(1.25f, 0.35f) };
+        static readonly Vector2[] OneForm = { new Vector2(0f, 0.6f) };
+        static Vector2[] Form(UnitType t) { return t == UnitType.Infantry ? InfForm : t == UnitType.Navy ? OneForm : TankForm; }
         float scale = 1f;
 
         void Awake() { I = this; }
@@ -51,13 +57,15 @@ namespace IronDawn
             Game.OnDivisionsChanged += () => resync = true;
             Game.OnDay += () => resync = true;
             Game.OnBattle += OnBattle;
-            var lgo = new GameObject("PathLine"); lgo.transform.SetParent(transform, false);
-            pathLine = lgo.AddComponent<LineRenderer>();
-            pathLine.material = new Material(Shader.Find("IronDawn/Line"));
-            pathLine.widthMultiplier = 0.25f; pathLine.positionCount = 0; pathLine.numCapVertices = 4;
-            pathLine.startColor = pathLine.endColor = new Color(1f, 0.85f, 0.3f, 0.9f);
+            var lgo = new GameObject("Arrows"); lgo.transform.SetParent(transform, false);
+            arrowMesh = new Mesh { name = "Arrows" };
+            lgo.AddComponent<MeshFilter>().sharedMesh = arrowMesh;
+            var ar = lgo.AddComponent<MeshRenderer>(); ar.sharedMaterial = new Material(Shader.Find("IronDawn/Arrow"));
+            ar.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; ar.receiveShadows = false;
             Selection.Changed += () => resync = true;
         }
+
+        public void Preview(List<Vector3> pts) { preview = pts; }
 
         public void Clear()
         {
@@ -136,23 +144,37 @@ namespace IronDawn
             var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = mat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
         }
 
+        static Mesh FigureMesh(Division d, int i)
+        {
+            switch (d.type)
+            {
+                case UnitType.Infantry: return i == 4 ? ModelFactory.Load("cannon") : ModelFactory.Soldier(d.owner);
+                case UnitType.Armor: return ModelFactory.Tank();
+                case UnitType.Navy: return ModelFactory.Warship();
+                default: return ModelFactory.Plane();
+            }
+        }
+
+        // gucu azalan tumen figur kaybeder
+        static int Alive(Division d, int max) { return Mathf.Clamp(Mathf.CeilToInt(d.strength / 100f * max), 1, max); }
+
         View Create(Division d)
         {
             var v = new View { d = d, phase = UnityEngine.Random.value * 6.28f };
             v.root = new GameObject("Div" + d.id); v.root.transform.SetParent(holder, false);
-            Mesh mesh; int n = 1; // eyalet basina tek model: ust uste binme olmaz
-            
-            switch (d.type) { case UnitType.Infantry: mesh = ModelFactory.Soldier(d.owner); break; case UnitType.Armor: mesh = ModelFactory.Tank(); break; case UnitType.Navy: mesh = ModelFactory.Warship(); break; default: mesh = ModelFactory.Plane(); break; }
-            v.bodies = new Transform[n]; v.flashes = new GameObject[n]; v.filters = new MeshFilter[n];
+            int n = Form(d.type).Length;
+            v.bodies = new Transform[n]; v.flashes = new GameObject[n]; v.filters = new MeshFilter[n]; v.died = new float[n];
+            v.alive = Alive(d, n);
             var mat = MatFor(d.owner);
             for (int i = 0; i < n; i++)
             {
                 var go = new GameObject("m"); go.transform.SetParent(v.root.transform, false);
-                v.filters[i] = go.AddComponent<MeshFilter>(); v.filters[i].sharedMesh = mesh;
+                v.filters[i] = go.AddComponent<MeshFilter>(); v.filters[i].sharedMesh = FigureMesh(d, i);
                 var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = mat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
                 v.bodies[i] = go.transform;
+                go.SetActive(i < v.alive);
                 var fl = new GameObject("flash"); fl.transform.SetParent(go.transform, false);
-                fl.transform.localPosition = d.type == UnitType.Infantry ? new Vector3(-0.17f, 0.91f, 1.0f) : (d.type == UnitType.Armor ? new Vector3(0, 0.91f, 1.9f) : new Vector3(0, 0.5f, 1.6f));
+                fl.transform.localPosition = d.type == UnitType.Infantry ? (i == 4 ? new Vector3(0f, 0.57f, 0.85f) : new Vector3(-0.17f, 0.91f, 1.0f)) : (d.type == UnitType.Armor ? new Vector3(0, 0.91f, 1.9f) : new Vector3(0, 0.5f, 1.6f));
                 fl.transform.localScale = Vector3.one * 0.25f;
                 fl.AddComponent<MeshFilter>().sharedMesh = ModelFactory.CubeMesh();
                 var fr2 = fl.AddComponent<MeshRenderer>(); fr2.sharedMaterial = FlashMat(); fr2.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -215,53 +237,88 @@ namespace IronDawn
                 if (!vis) continue;
                 float flat = Mathf.InverseLerp(28f, 55f, dist);
                 ground.y = p.IsSea ? 0.1f : Mathf.Lerp(MapData.SurfaceY(ground), 0.1f, flat) + 0.05f;
-                v.root.transform.position = ground;
-                v.root.transform.rotation = lean;
                 bool atSea = p.IsSea && d.type != UnitType.Navy && d.type != UnitType.Air;
                 if (atSea != v.atSea)
                 {
                     // denizdeki kara birligi nakliye gemisine biner
                     v.atSea = atSea;
-                    var land = d.type == UnitType.Armor ? ModelFactory.Tank() : ModelFactory.Soldier(d.owner);
-                    v.filters[0].sharedMesh = atSea ? ModelFactory.Transport() : land;
+                    v.filters[0].sharedMesh = atSea ? ModelFactory.Transport() : FigureMesh(d, 0);
                 }
-                float size = d.type == UnitType.Infantry && !atSea ? 1f : d.type == UnitType.Armor && !atSea ? 0.62f : 0.55f;
-                v.root.transform.localScale = Vector3.one * scale * size;
-                // yatik figurun arka kismi zemine gomulmesin
-                v.root.transform.position = ground + Vector3.up * 0.35f * scale * size;
+                var form = atSea ? OneForm : Form(d.type);
+                float size = atSea || d.type == UnitType.Navy ? 0.55f : d.type == UnitType.Infantry ? 0.62f : d.type == UnitType.Armor ? 0.36f : 0.34f;
+                float u = scale * size;
+                v.root.transform.position = ground;
+                v.root.transform.localScale = Vector3.one * u;
                 bool moving = d.path.Count > 0 && !d.fighting;
-                v.yawAngle = d.type == UnitType.Infantry ? 155f : 120f;
+                v.yawAngle = d.type == UnitType.Infantry ? 160f : 125f;
                 if (d.path.Count > 0)
                 {
                     Vector3 dir = Game.provs[d.path[0]].pos - p.pos;
                     v.yawAngle = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
                 }
-                var b = v.bodies[0];
-                float bob = 0f;
-                if (atSea || d.type == UnitType.Navy) bob = Mathf.Sin(t * 1.6f + v.phase) * 0.05f;
-                else if (moving && d.type == UnitType.Infantry) bob = Mathf.Abs(Mathf.Sin(t * 8f + v.phase)) * 0.09f;
-                else if (d.type == UnitType.Air) bob = 0.5f + Mathf.Sin(t * 2f + v.phase) * 0.12f;
-                b.localPosition = new Vector3(0f, bob, 0f);
-                b.localRotation = Quaternion.Euler(0, v.yawAngle, 0);
-                bool shoot = !atSea && d.fighting && d.type != UnitType.Air && ((int)(t * 8f + v.phase * 3f) % 3 == 0);
-                if (v.flashes[0].activeSelf != shoot) v.flashes[0].SetActive(shoot);
+                int want = atSea ? 1 : Alive(d, form.Length);
+                if (want < v.alive) for (int i = want; i < v.alive; i++) v.died[i] = t;
+                else if (want > v.alive) for (int i = v.alive; i < want; i++) v.died[i] = 0f;
+                v.alive = want;
+                for (int i = 0; i < v.bodies.Length; i++)
+                {
+                    var b = v.bodies[i];
+                    bool living = i < v.alive;
+                    float fall = living || v.died[i] <= 0f || atSea ? -1f : t - v.died[i];
+                    bool show = i < form.Length && (living || (fall >= 0f && fall < 1.6f));
+                    if (b.gameObject.activeSelf != show) b.gameObject.SetActive(show);
+                    if (!show) continue;
+                    float ph = v.phase + i * 1.7f;
+                    float bob = 0f, roll = 0f, pitch = 0f;
+                    if (atSea || d.type == UnitType.Navy) { bob = Mathf.Sin(t * 1.6f + ph) * 0.07f; roll = Mathf.Sin(t * 1.2f + ph) * 3f; }
+                    else if (d.type == UnitType.Air) { bob = 1f + Mathf.Sin(t * 2f + ph) * 0.2f; roll = Mathf.Sin(t * 1.4f + ph) * 10f; }
+                    else if (moving && d.type == UnitType.Infantry && i != 4) { bob = Mathf.Abs(Mathf.Sin(t * 8f + ph)) * 0.16f; roll = Mathf.Sin(t * 8f + ph) * 7f; pitch = 8f; }
+                    else if (moving) bob = Mathf.Abs(Mathf.Sin(t * 14f + ph)) * 0.04f;
+                    else if (d.type == UnitType.Infantry && i != 4) bob = Mathf.Sin(t * 2.2f + ph) * 0.02f;
+                    bool shoot = living && !atSea && d.fighting && d.type != UnitType.Air && Mathf.Repeat(t * (i == 4 ? 0.9f : 2.4f) + ph * 0.37f, 1f) < 0.14f;
+                    var yaw = Quaternion.Euler(0, v.yawAngle, 0);
+                    Vector3 pos = new Vector3(form[i].x, bob + 0.35f, form[i].y);
+                    if (shoot) pos -= yaw * Vector3.forward * 0.1f; // geri tepme
+                    if (fall >= 0f) { pitch = -88f * Mathf.Clamp01(fall / 0.5f); pos.y = 0.35f - Mathf.Max(0f, fall - 1f) * 0.6f; }
+                    b.localPosition = pos;
+                    b.localRotation = lean * yaw * Quaternion.Euler(pitch, 0f, roll);
+                    if (v.flashes[i].activeSelf != shoot) v.flashes[i].SetActive(shoot);
+                }
             }
-            UpdatePathLine();
+            UpdateArrows();
         }
 
-        void UpdatePathLine()
+        readonly HashSet<long> drawn = new HashSet<long>();
+
+        // secili birliklerin yolu, taarruz oklari ve cizim onizlemesi
+        void UpdateArrows()
         {
-            var sel = Selection.units;
-            if (sel.Count == 0) { pathLine.positionCount = 0; return; }
-            var d = sel[0];
-            if (d.path.Count == 0) { pathLine.positionCount = 0; return; }
-            var pts = new List<Vector3>();
-            Vector3 s = Game.provs[d.prov].pos; s = Vector3.Lerp(s, Game.provs[d.path[0]].pos, d.prog);
-            pts.Add(s + Vector3.up * 0.4f);
-            foreach (int id in d.path) pts.Add(Game.provs[id].pos + Vector3.up * 0.4f);
-            pathLine.positionCount = pts.Count; pathLine.SetPositions(pts.ToArray());
-            pathLine.widthMultiplier = Mathf.Clamp(MapCamera.I.dist * 0.012f, 0.15f, 0.9f);
+            var b = new Ribbon.Builder();
+            float dist = MapCamera.I.dist;
+            float w = Mathf.Clamp(dist * 0.014f, 0.16f, 1.5f);
+            drawn.Clear();
+            foreach (var d in Selection.units)
+            {
+                if (d.path.Count == 0 || drawn.Count >= 14 || !drawn.Add(d.prov * 100000L + d.path[d.path.Count - 1])) continue;
+                var pts = new List<Vector3> { Lift(WorldPos(d)) };
+                foreach (int id in d.path) pts.Add(Lift(Game.provs[id].pos));
+                bool attack = Game.AtWar(d.owner, Game.provs[d.path[d.path.Count - 1]].controller);
+                b.Arrow(Ribbon.Smooth(pts, 6), w, attack ? new Color(0.9f, 0.24f, 0.18f, 0.88f) : new Color(0.24f, 0.62f, 0.95f, 0.85f));
+            }
+            foreach (var g in Game.groups)
+            {
+                if (g.target <= 0) continue;
+                var mem = Command.Members(g);
+                if (mem.Count == 0) continue;
+                Vector3 c = Vector3.zero; foreach (var d in mem) c += Game.provs[d.prov].pos; c *= 1f / mem.Count;
+                Vector3 to = Game.provs[g.target].pos, mid = (c + to) * 0.5f, side = new Vector3(to.z - c.z, 0f, c.x - to.x);
+                b.Arrow(Ribbon.Smooth(new List<Vector3> { Lift(c), Lift(mid + side * 0.12f), Lift(to) }, 12), w * 2.2f, g.attack ? new Color(0.85f, 0.2f, 0.15f, 0.62f) : new Color(0.95f, 0.65f, 0.2f, 0.55f));
+            }
+            if (preview != null) b.Arrow(new List<Vector3> { Lift(preview[0]), Lift(Vector3.Lerp(preview[0], preview[1], 0.5f)), Lift(preview[1]) }, w * 2f, new Color(1f, 0.55f, 0.2f, 0.8f));
+            b.Apply(arrowMesh);
         }
+
+        static Vector3 Lift(Vector3 p) { p.y = Mathf.Max(p.y, 0.1f) + 0.3f; return p; }
 
         // ekran konumundan o eyaletteki bir birlik yigini bayrak noktasi icin
         public Vector3 StackAnchor(int provId) { return Game.provs[provId].pos + Vector3.up * 1.6f * scale; }

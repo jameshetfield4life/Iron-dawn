@@ -124,12 +124,13 @@ namespace IronDawn
         {
             var p = UIKit.Panel(safe, Theme.Bg, true, "BottomMenu");
             UIKit.Place(p.rectTransform, 0, 0, 0, 0, 10, 10, 764, 112);
-            string[] icons = { "focus", "prod", "diplo", "decision", "map", "menu" };
-            string[] names = { "Odak", "Üretim", "Diplomasi", "Kararlar", "Siyasi", "Menü" };
+            string[] icons = { "focus", "prod", "diplo", "decision", "div", "map", "menu" };
+            string[] names = { "Odak", "Üretim", "Diplomasi", "Kararlar", "Ordular", "Siyasi", "Menü" };
             Button mapBtn = null;
             Action[] acts = {
                 () => UIManager.I.focus.Show(), () => UIManager.I.production.Show(), () => UIManager.I.diplomacy.Show(),
                 () => UIManager.I.decisions.Show(),
+                () => ToggleArmies(),
                 () => {
                     var m = (MapMode)(((int)MapRenderer.I.mode + 1) % 3); MapRenderer.I.SetMode(m);
                     UIKit.SetText(mapBtn, m == MapMode.Political ? "Siyasi" : (m == MapMode.Terrain ? "Arazi" : "İttifak"));
@@ -138,8 +139,8 @@ namespace IronDawn
             for (int i = 0; i < names.Length; i++)
             {
                 var b = UIKit.IconBtn(p.transform, icons[i], names[i], Theme.Btn, acts[i], 50, 19);
-                UIKit.Place((RectTransform)b.transform, 0, 0.5f, 0, 0.5f, 8 + i * 126, 0, 120, 96);
-                if (i == 4) mapBtn = b;
+                UIKit.Place((RectTransform)b.transform, 0, 0.5f, 0, 0.5f, 8 + i * 108, 0, 102, 96);
+                if (i == 5) mapBtn = b;
                 if (i == 0)
                 {
                     var al = UIKit.Panel(b.transform, Theme.Bad, true, "Alert"); UIKit.Place(al.rectTransform, 1, 1, 0.5f, 0.5f, -12, -12, 24, 24); al.raycastTarget = false;
@@ -204,7 +205,7 @@ namespace IronDawn
             unitTitle = UIKit.Label(p.transform, "", 25, Theme.Text, TextAnchor.MiddleLeft, FontStyle.Bold); UIKit.Place(unitTitle.rectTransform, 0, 1, 0, 1, 16, -12, 340, 56);
             var close = UIKit.IconBtn(p.transform, "close", null, Theme.BtnDanger, () => Selection.Clear(), 28); UIKit.Place((RectTransform)close.transform, 1, 1, 1, 1, -10, -10, 68, 58);
             ScrollRect sr; unitList = UIKit.Scroll(p.transform, true, false, out sr);
-            var srt = (RectTransform)sr.transform; srt.anchorMin = Vector2.zero; srt.anchorMax = Vector2.one; srt.offsetMin = new Vector2(8, 178); srt.offsetMax = new Vector2(-8, -76);
+            var srt = (RectTransform)sr.transform; srt.anchorMin = Vector2.zero; srt.anchorMax = Vector2.one; srt.offsetMin = new Vector2(8, 248); srt.offsetMax = new Vector2(-8, -76);
             BuildUnitButtons(p.transform);
             var hint = UIKit.Label(p.transform, "Hedef için haritada bir yere dokun", 17, Theme.TextDim, TextAnchor.MiddleCenter); UIKit.Place(hint.rectTransform, 0.5f, 0, 0.5f, 0, 0, 6, 430, 26);
             unitPanel.gameObject.SetActive(false);
@@ -250,20 +251,18 @@ namespace IronDawn
             var me = Game.Player; if (me == null) return;
             // birlik paneli
             bool hasUnits = Selection.units.Count > 0;
-            if (!hasUnits) pickingFront = false;
             unitPanel.gameObject.SetActive(hasUnits);
             if (hasUnits)
             {
                 unitTitle.text = "Seçili Birlikler (" + Selection.units.Count + ")";
                 UIKit.ClearChildren(unitList);
                 RefreshUnitButtons();
-                if (pickingFront) DrawFrontPicker();
-                else foreach (var d in Selection.units)
+                foreach (var d in Selection.units)
                 {
                     var row = UIKit.Panel(unitList, Theme.PanelLight, true, "Row"); UIKit.Item(row.rectTransform, 68);
                     var n = UIKit.Label(row.transform, d.name, 20, Theme.Text, TextAnchor.UpperLeft, FontStyle.Bold); UIKit.Place(n.rectTransform, 0, 1, 0, 1, 12, -6, 300, 28);
-                    string st = d.fighting ? "SAVAŞTA" : (d.path.Count > 0 ? "Yolda" : "Bekliyor");
-                    var s = UIKit.Label(row.transform, st, 17, d.fighting ? Theme.Bad : Theme.TextDim, TextAnchor.UpperRight); UIKit.Place(s.rectTransform, 1, 1, 1, 1, -12, -8, 120, 26);
+                    string st = !d.supplied ? "İKMALSİZ" : d.fighting ? "SAVAŞTA" : (d.path.Count > 0 ? "Yolda" : "Bekliyor");
+                    var s = UIKit.Label(row.transform, st, 17, d.fighting || !d.supplied ? Theme.Bad : Theme.TextDim, TextAnchor.UpperRight); UIKit.Place(s.rectTransform, 1, 1, 1, 1, -12, -8, 120, 26);
                     Image f1, f2;
                     var b1 = UIKit.Bar(row.transform, new Color(0, 0, 0, 0.5f), Theme.Good, out f1); UIKit.Place(b1.rectTransform, 0, 0, 0, 0, 12, 10, 195, 14); UIKit.SetBar(f1, d.strength / 100f);
                     var b2 = UIKit.Bar(row.transform, new Color(0, 0, 0, 0.5f), new Color(0.4f, 0.6f, 0.95f), out f2); UIKit.Place(b2.rectTransform, 0, 0, 0, 0, 218, 10, 195, 14); UIKit.SetBar(f2, d.org / d.MaxOrg);
@@ -290,6 +289,7 @@ namespace IronDawn
             provTitle.text = p.name + "  ·  " + (owner != null ? owner.name : "?");
             var ctl = Game.C(p.controller);
             string occ = p.controller != p.owner && ctl != null ? "   |   İşgal: " + ctl.name : "";
+            int wx = Sim.Weather(p); if (wx > 0) occ += "   |   " + (wx == 1 ? "Kış" : "Çamur");
             provInfo.text = "Arazi: " + U.TerrainName(p.terrain) + "   |   Zafer Puanı: " + p.vp + "   |   Fabrika (S/A): " + p.civ + "/" + p.mil + occ + "\nBirlik sayısı: " + CountAt(pid) + "   |   Yüzölçümü: " + U.Num(p.area) + " km²";
             var sb = new System.Text.StringBuilder(); foreach (var c in p.cities) { if (sb.Length > 0) sb.Append(", "); sb.Append(c.name); }
             provCities.text = sb.Length > 0 ? "Şehirler: " + sb : "";
@@ -397,10 +397,10 @@ namespace IronDawn
                 UIKit.SetFlag(w.flag, st.owner);
                 w.border.color = sel ? Color.white : st.owner == Game.playerTag ? Theme.Accent
                     : Game.AtWar(Game.playerTag, st.owner) ? Theme.Bad : Game.Allied(Game.playerTag, st.owner) ? new Color(0.35f, 0.6f, 0.9f) : new Color(0.05f, 0.05f, 0.06f, 0.95f);
-                float str = 0; bool fight = false;
-                foreach (var x in l) { str += x.strength; if (x.fighting) fight = true; }
+                float str = 0; bool fight = false, dry = false;
+                foreach (var x in l) { str += x.strength; if (x.fighting) fight = true; if (!x.supplied) dry = true; }
                 w.txt.text = l.Count + (fight ? " !" : "");
-                w.txt.color = fight ? new Color(1f, 0.6f, 0.45f) : Color.white;
+                w.txt.color = dry && st.owner == Game.playerTag ? new Color(1f, 0.55f, 0.1f) : fight ? new Color(1f, 0.6f, 0.45f) : Color.white;
                 UIKit.SetBar(w.barFill, str / (100f * l.Count));
                 // asker modelinde sayac ayaklarin altinda durur
                 w.rt.anchoredPosition = figures ? at + new Vector2(0, -2f) : at + new Vector2(0, CH * 0.5f);
@@ -488,6 +488,7 @@ namespace IronDawn
         public bool TryTapCounter(Vector2 screen)
         {
             if (!hudRoot.activeSelf) return false;
+            if (PickingFront) return false;
             Vector2 p = screen / flagCanvas.scaleFactor;
             for (int i = 0; i < bubbleCount && i < bubbles.Count; i++)
             {

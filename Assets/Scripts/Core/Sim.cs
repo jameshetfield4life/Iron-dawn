@@ -21,6 +21,7 @@ namespace IronDawn
                 Economy(c);
                 FocusTick(c);
             }
+            UpdateSupply();
             Command.Daily();
             MoveDivisions();
             Combat();
@@ -160,6 +161,7 @@ namespace IronDawn
         }
 
         // ====================== BIRLIKLER ======================
+        public const float DivisionManpower = 25f;   // bin kisi
         public static Division NewDivision(string tag, UnitType t, int prov)
         {
             string key = tag + t;
@@ -183,14 +185,14 @@ namespace IronDawn
             var p = Game.provs[prov];
             if (p.owner != c.tag || p.controller != c.tag) { err = "Birlikler yalnızca kendi kontrol ettiğiniz eyalete konuşlandırılabilir."; return false; }
             if (c.pool[(int)t] <= 0) { err = "Hazır " + U.UnitName(t) + " yok."; return false; }
-            if (c.manpower < 10f) { err = "Yetersiz insan gücü (10K gerekli)."; return false; }
+            if (c.manpower < DivisionManpower) { err = "Yetersiz insan gücü (" + (int)DivisionManpower + "K gerekli)."; return false; }
             if (t == UnitType.Navy)
             {
                 int sea = SeaNext(prov);
                 if (sea == 0) { err = "Filo yalnızca kıyı eyaletinden denize indirilebilir."; return false; }
                 prov = sea;
             }
-            c.pool[(int)t]--; c.manpower -= 10f;
+            c.pool[(int)t]--; c.manpower -= DivisionManpower;
             NewDivision(c.tag, t, prov);
             Game.RaiseDivisions();
             return true;
@@ -239,6 +241,7 @@ namespace IronDawn
                 float baseSpd = d.SpeedPx;
                 if (!air && d.type != UnitType.Navy && (nxt.IsSea || cur.IsSea)) baseSpd = 34f;
                 float spd = baseSpd * (1f + Game.C(d.owner).Mod("army_speed")) * (0.5f + 0.5f * d.org / d.MaxOrg);
+                if (!air && d.type != UnitType.Navy && !nxt.IsSea) { int w = Weather(nxt); spd *= w == 1 ? 0.8f : w == 2 ? 0.7f : 1f; if (!d.supplied) spd *= 0.75f; }
                 d.prog += spd / dist;
                 if (d.prog >= 1f)
                 {
@@ -340,8 +343,9 @@ namespace IronDawn
                 foreach (var a in att) { var pr = Game.provs[t]; if (a.path.Count > 0 && a.path[0] == t) Enter(a, pr); else { a.fighting = false; } }
                 return;
             }
-            var used = att.Count > 10 ? att.GetRange(0, 10) : att;
-            var defUsed = defs.Count > 10 ? defs.GetRange(0, 10) : defs;
+            int width = Width(t, att);
+            var used = FrontLine(att, width);
+            var defUsed = FrontLine(defs, width);
             var defOwners = new List<string>(); foreach (var d in defs) if (defOwners.IndexOf(d.owner) < 0) defOwners.Add(d.owner);
             var attProvs = new List<int>(); foreach (var a in used) attProvs.Add(a.prov);
 
@@ -354,15 +358,15 @@ namespace IronDawn
             foreach (var d in defUsed)
             {
                 float k = Rnd(0.75f, 1.25f) * ratioA * 2f * X;
-                float hurt = 4.2f * k * (d.type == UnitType.Armor ? 0.9f : 1f);
-                d.strength -= hurt; Game.C(d.owner).losses += hurt * 0.1f;
-                d.org -= 7.5f * k * (1f - 0.3f * Game.C(d.owner).Mod("army_org"));
+                float hurt = 2.6f * k * (d.type == UnitType.Armor ? 0.9f : 1f);
+                d.strength -= hurt; Game.C(d.owner).losses += hurt * 0.25f;
+                d.org -= 5.8f * k * (1f - 0.3f * Game.C(d.owner).Mod("army_org"));
             }
             foreach (var a in used)
             {
                 float k = Rnd(0.75f, 1.25f) * ratioD * 2f * (1f - X);
-                a.strength -= 4.2f * k; Game.C(a.owner).losses += 0.42f * k;
-                a.org -= 7.5f * k * (1f - 0.3f * Game.C(a.owner).Mod("army_org"));
+                a.strength -= 2.6f * k; Game.C(a.owner).losses += 0.65f * k;
+                a.org -= 5.8f * k * (1f - 0.3f * Game.C(a.owner).Mod("army_org"));
             }
             Game.RaiseBattle(t);
 
@@ -378,7 +382,11 @@ namespace IronDawn
             foreach (var d in defs) if (d.strength > 0 && d.prov == t) { anyDef = true; break; }
             if (!anyDef)
                 foreach (var a in att)
-                    if (a.fighting && a.strength > 0) { if (a.path.Count > 0 && a.path[0] == t) Enter(a, prov); else a.fighting = false; }
+                    if (a.fighting && a.strength > 0)
+                    {
+                        if (a.type == UnitType.Armor) a.org = Mathf.Min(a.MaxOrg, a.org + 12f); // yarma: zirhli ivme kazanir
+                        if (a.path.Count > 0 && a.path[0] == t) Enter(a, prov); else a.fighting = false;
+                    }
         }
 
         static void Power(int t, Province prov, List<Division> used, List<Division> defUsed, List<string> attOwners, List<string> defOwners, List<int> attProvs, out float pa, out float pd)
@@ -387,16 +395,105 @@ namespace IronDawn
             foreach (var a in used)
             {
                 var c = Game.C(a.owner);
-                pa += a.Atk * (0.5f + 0.5f * a.org / a.MaxOrg) * (a.strength / 100f) * (1f + c.Mod("army_attack")) * TerrainAtk(prov.terrain, a.type) * (Game.historical && c.ai && a.owner == "GER" && Game.date.Year < 1942 ? 1.4f : 1f) * (Game.historical && c.ai && a.owner == "SOV" && Game.date.Year < 1943 ? 0.65f : 1f) * (a.seaMove && a.type != UnitType.Navy ? (prov.IsSea ? 0.2f : 0.6f) : 1f);
+                pa += a.Atk * (0.5f + 0.5f * a.org / a.MaxOrg) * (a.strength / 100f) * (1f + c.Mod("army_attack")) * TerrainAtk(prov.terrain, a.type) * (Game.historical && c.ai && a.owner == "GER" && Game.date.Year < 1942 ? 1.4f : 1f) * (Game.historical && c.ai && a.owner == "SOV" && Game.date.Year < 1943 ? 0.65f : 1f) * (a.seaMove && a.type != UnitType.Navy ? (prov.IsSea ? 0.2f : 0.6f) : 1f) * AttackMods(a, prov);
             }
             foreach (var d in defUsed)
             {
                 var c = Game.C(d.owner);
-                pd += d.Def * (0.5f + 0.5f * d.org / d.MaxOrg) * (d.strength / 100f) * (1f + c.Mod("army_defense")) * (Game.historical && c.ai && d.owner == "GER" && Game.date.Year < 1942 ? 1.3f : 1f) * (Game.historical && c.ai && d.owner == "FRA" && Game.date.Year == 1940 ? 0.75f : 1f) * (Game.historical && c.ai && prov.owner == d.owner && (d.owner == "ENG" || (d.owner == "ITA" && Game.date.Year < 1943)) ? 1.6f : prov.owner == d.owner && d.owner == "CHI" ? 1.9f : (prov.owner == d.owner && d.owner == "SOV" && Game.date.Year >= 1941 ? 1.35f : 1f)) * TerrainDef(prov.terrain) * (prov.IsSea && d.type != UnitType.Navy ? 0.3f : 1f);
+                pd += d.Def * (0.5f + 0.5f * d.org / d.MaxOrg) * (d.strength / 100f) * (1f + c.Mod("army_defense")) * (Game.historical && c.ai && d.owner == "GER" && Game.date.Year < 1943 ? 1.6f : 1f) * (Game.historical && c.ai && d.owner == "FRA" && Game.date.Year == 1940 ? 0.75f : 1f) * (Game.historical && c.ai && prov.owner == d.owner && (d.owner == "ENG" || (d.owner == "ITA" && Game.date.Year < 1943)) ? 1.6f : prov.owner == d.owner && d.owner == "CHI" ? 1.9f : (prov.owner == d.owner && d.owner == "SOV" && Game.date.Year >= 1941 ? 1.35f : 1f)) * TerrainDef(prov.terrain) * (prov.IsSea && d.type != UnitType.Navy ? 0.3f : 1f) * (d.supplied ? 1f : 0.6f);
             }
             pa *= AirBonus(attOwners, t, attProvs);
             pd *= AirBonus(defOwners, t, null);
             if (prov.id == Game.C(prov.owner)?.capital) pd *= 1.1f;
+        }
+
+        // ---------- cephe genisligi: fazlasi yedekte bekler ----------
+        public static int Width(int t, List<Division> att)
+        {
+            int w;
+            switch (Game.provs[t].terrain) { case Terrain.Mountain: case Terrain.Marsh: w = 2; break; case Terrain.Forest: case Terrain.Hills: case Terrain.Urban: w = 3; break; default: w = 4; break; }
+            var dirs = new List<int>(); foreach (var a in att) if (!dirs.Contains(a.prov)) dirs.Add(a.prov);
+            return w + Mathf.Max(0, dirs.Count - 1) * 2;
+        }
+
+        public static List<Division> FrontLine(List<Division> l, int width)
+        {
+            if (l.Count <= width) return l;
+            var s = new List<Division>(l);
+            s.Sort((a, b) => { int c = b.org.CompareTo(a.org); return c != 0 ? c : a.id.CompareTo(b.id); });
+            return s.GetRange(0, width);
+        }
+
+        // ---------- mevsim: 0 normal, 1 kis, 2 camur ----------
+        public static int Weather(Province p)
+        {
+            if (p.IsSea) return 0;
+            float lat = MapData.meta.north - p.cy / MapData.meta.ky;
+            int m = Game.date.Month;
+            if (lat > 46f && (m == 12 || m <= 2)) return 1;
+            if ((p.baseTag == "SOV" || p.baseTag == "POL") && (m == 3 || m == 4 || m == 10 || m == 11)) return 2;
+            return 0;
+        }
+
+        static float AttackMods(Division a, Province target)
+        {
+            if (a.type == UnitType.Navy) return 1f;
+            float v = 1f;
+            int w = Weather(target);
+            if (w == 1) v *= 0.8f; else if (w == 2) v *= 0.85f;
+            if (!a.seaMove && !target.IsSea && Rivers.Crosses(Game.provs[a.prov], target)) v *= 0.75f;
+            if (!a.supplied) v *= 0.6f;
+            return v;
+        }
+
+        // ---------- ikmal: baskent ve limanlardan dost topraklar uzerinden ----------
+        static readonly Dictionary<string, int[]> supplyDepth = new Dictionary<string, int[]>();
+        const int SupplyReach = 7;   // isgal edilmis toprakta en fazla bu kadar eyalet
+
+        public static void UpdateSupply()
+        {
+            supplyDepth.Clear();
+            foreach (var d in Game.divisions)
+            {
+                var c = Game.C(d.owner);
+                if (d.type == UnitType.Navy || d.type == UnitType.Air || c == null || !c.AtWarAny || Game.provs[d.prov].IsSea) { d.supplied = true; continue; }
+                int[] depth;
+                if (!supplyDepth.TryGetValue(d.owner, out depth)) { depth = Flood(d.owner); supplyDepth[d.owner] = depth; }
+                d.supplied = depth[d.prov] <= SupplyReach;
+                if (!d.supplied && d.strength > 25f) { d.strength -= 0.4f; c.losses += 0.1f; }
+            }
+        }
+
+        static int[] Flood(string tag)
+        {
+            int n = Game.provs.Length;
+            var depth = new int[n]; var friend = new Dictionary<string, bool>();
+            Func<string, bool> fr = t => { bool r; if (!friend.TryGetValue(t, out r)) { r = t == tag || Game.Allied(tag, t); friend[t] = r; } return r; };
+            var q = new LinkedList<int>();
+            for (int i = 0; i < n; i++) depth[i] = 999;
+            for (int i = 1; i < n; i++)
+            {
+                var p = Game.provs[i];
+                if (p.IsSea || !fr(p.controller)) continue;
+                bool home = fr(p.owner);
+                var oc = Game.C(p.owner);
+                if (home && (p.coastal || (oc != null && oc.capital == p.id))) { depth[i] = 0; q.AddFirst(i); }
+                else if (!home && p.coastal) { depth[i] = 3; q.AddLast(i); }
+            }
+            while (q.Count > 0)
+            {
+                int id = q.First.Value; q.RemoveFirst();
+                foreach (int m in Game.provs[id].nb)
+                {
+                    var p = Game.provs[m];
+                    if (p.IsSea || !fr(p.controller)) continue;
+                    int cost = fr(p.owner) ? 0 : 1, nd = depth[id] + cost;
+                    if (nd >= depth[m]) continue;
+                    depth[m] = nd;
+                    if (cost == 0) q.AddFirst(m); else q.AddLast(m);
+                }
+            }
+            return depth;
         }
 
         // savas ekrani icin anlik durum
@@ -414,7 +511,8 @@ namespace IronDawn
             }
             if (def.Count == 0) return false;
             float pa, pd;
-            Power(t, Game.provs[t], att.Count > 10 ? att.GetRange(0, 10) : att, def.Count > 10 ? def.GetRange(0, 10) : def, attOwners, defOwners, attProvs, out pa, out pd);
+            int width = Width(t, att);
+            Power(t, Game.provs[t], FrontLine(att, width), FrontLine(def, width), attOwners, defOwners, attProvs, out pa, out pd);
             chance = pa / (pa + pd + 0.001f);
             return true;
         }
@@ -497,9 +595,9 @@ namespace IronDawn
             {
                 var d = Game.divisions[i];
                 if (d.fighting) continue;
-                if (d.org < d.MaxOrg) d.org = Mathf.Min(d.MaxOrg, d.org + 1.3f);
+                if (d.org < d.MaxOrg) d.org = Mathf.Min(d.MaxOrg, d.org + (d.supplied ? 1.3f : 0.3f));
                 var p = Game.provs[d.prov];
-                if (d.strength < 100f && (p.controller == d.owner || d.type == UnitType.Navy && NearOwnCoast(d)) && d.path.Count == 0 && !(d.type == UnitType.Air && d.org < 12f))
+                if (d.strength < 100f && d.supplied && (p.controller == d.owner || d.type == UnitType.Navy && NearOwnCoast(d)) && d.path.Count == 0 && !(d.type == UnitType.Air && d.org < 12f))
                     d.strength = Mathf.Min(100f, d.strength + 0.3f);
             }
         }
@@ -747,6 +845,12 @@ namespace IronDawn
         public static void Capitulate(Country c)
         {
             string victor = null; float best = -1f;
+            // gercek senaryo: oyuncunun tarafi almadikca buyuk gucler savasmaya devam eder (surgun hukumeti / topyekun savas)
+            if (Game.historical && c.ai && (c.tag == "ENG" || c.tag == "USA" || c.tag == "SOV" || (c.tag == "GER" && Game.date.Year < 1944)))
+            {
+                string holder = Game.provs[c.capital].controller;
+                if (holder != Game.playerTag && !Game.Allied(Game.playerTag, holder)) return;
+            }
             var score = new Dictionary<string, float>();
             for (int i = 1; i < Game.provs.Length; i++)
             {

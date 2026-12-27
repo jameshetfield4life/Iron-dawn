@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -138,6 +139,19 @@ namespace IronDawn
         }
 
         // altin cerceveli ulke bayragi; SetFlag ile degistirilir
+        static readonly Dictionary<string, Texture2D> pictures = new Dictionary<string, Texture2D>();
+        public static Texture2D Picture(string path)
+        {
+            Texture2D t;
+            if (pictures.TryGetValue(path, out t) && t != null) return t;
+            var ta = Resources.Load<TextAsset>(path);
+            t = new Texture2D(2, 2, TextureFormat.RGBA32, true);
+            if (ta != null) t.LoadImage(ta.bytes);
+            t.wrapMode = TextureWrapMode.Clamp;
+            pictures[path] = t;
+            return t;
+        }
+
         public static RawImage Flag(Transform parent, string tag, float w, float h)
         {
             var border = Panel(parent, Theme.Accent, false, "Flag"); border.raycastTarget = false;

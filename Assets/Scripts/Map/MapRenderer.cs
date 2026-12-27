@@ -41,10 +41,55 @@ namespace IronDawn
             mat.SetTexture("_Coast", LoadTex("Data/coast.png", false, TextureFormat.R8));
             mat.SetTexture("_Noise", NoiseTex());
             BuildChunks(W, H);
+            BuildRivers();
 
             RebuildCities();
             RefreshAll();
             Game.OnProvinceChanged += id => dirty = true;
+        }
+
+        readonly GameObject[] riverGo = new GameObject[3];
+
+        // akan nehirler: buyukluk sinifina gore uc katman
+        void BuildRivers()
+        {
+            var rm = new Material(Shader.Find("IronDawn/River")); rm.SetTexture("_Noise", NoiseTex());
+            float[] width = { 0.34f, 0.24f, 0.16f };
+            for (int cls = 0; cls < 3; cls++)
+            {
+                riverGo[cls] = new GameObject("Rivers" + cls); riverGo[cls].transform.SetParent(transform, false);
+                var b = new Ribbon.Builder();
+                foreach (var l in Rivers.All)
+                {
+                    if (l.cls != cls) continue;
+                    var run = new List<Vector3>();
+                    for (int i = 0; i <= l.pts.Length; i++)
+                    {
+                        bool land = i < l.pts.Length && MapData.IsLand(MapData.ProvinceAtPixel((int)l.pts[i].x, (int)l.pts[i].y));
+                        if (land) { run.Add(MapData.PixelToWorld(l.pts[i].x, l.pts[i].y)); continue; }
+                        if (run.Count > 1)
+                        {
+                            // denize dokulen uc kiyiya kadar uzasin
+                            if (i < l.pts.Length) run.Add(MapData.PixelToWorld(l.pts[i].x, l.pts[i].y));
+                            var sm = Ribbon.Smooth(run, 3);
+                            for (int k = 0; k < sm.Count; k++) { var v = sm[k]; v.y = Mathf.Max(0.1f, MapData.SurfaceY(v)) + 0.07f; sm[k] = v; }
+                            b.Strip(sm, width[cls], Color.white, true);
+                        }
+                        run.Clear();
+                    }
+                    if (b.Count > 50000) { AddRiverMesh(b, riverGo[cls], rm); b = new Ribbon.Builder(); }
+                }
+                if (b.Count > 0) AddRiverMesh(b, riverGo[cls], rm);
+            }
+        }
+
+        static void AddRiverMesh(Ribbon.Builder b, GameObject parent, Material mat)
+        {
+            var go = new GameObject("river"); go.transform.SetParent(parent.transform, false);
+            var m = new Mesh { name = "River" }; b.Apply(m);
+            go.AddComponent<MeshFilter>().sharedMesh = m;
+            var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = mat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
         }
 
         public void RebuildCities()
@@ -232,6 +277,9 @@ namespace IronDawn
             {
                 // uzakta harita duzlesir (2D), sehir modelleri gizlenir
                 if (cityGo != null) cityGo.SetActive(MapCamera.I.dist < 45f);
+                float d = MapCamera.I.dist;
+                if (riverGo[0] != null) { riverGo[0].SetActive(d < 230f); riverGo[1].SetActive(d < 130f); riverGo[2].SetActive(d < 60f); }
+                Shader.SetGlobalFloat("_Flat", Mathf.InverseLerp(28f, 55f, d));
                 if (mat != null) mat.SetFloat("_Flat", Mathf.InverseLerp(28f, 55f, MapCamera.I.dist));
             }
             if (dirty) RefreshAll();

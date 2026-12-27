@@ -183,6 +183,9 @@ namespace IronDawn
             for (int i = 0; i < total - given && i < rem.Count; i++) { if (mil) rem[i].Value.mil++; else rem[i].Value.civ++; }
         }
 
+        public static int StartCount(int n, float k) { return n <= 0 ? 0 : Mathf.Max(1, Mathf.RoundToInt(n * k)); }
+        public static int StartDivisions(CountryDef def) { return StartCount(def.inf, 0.32f) + StartCount(def.arm, 0.5f) + StartCount(def.air, 0.6f); }
+
         static void SpawnStart(Country c, CountryDef def)
         {
             var own = OwnedBy(c.tag);
@@ -198,9 +201,11 @@ namespace IronDawn
                 else if (c.capital > 0 && Pathfinder.Dist(p, provs[c.capital]) > 420f) w *= 0.12f;
                 weights.Add(w);
             }
-            for (int i = 0; i < def.inf; i++) Sim.NewDivision(c.tag, UnitType.Infantry, PickWeighted(own, weights));
-            for (int i = 0; i < def.arm; i++) Sim.NewDivision(c.tag, UnitType.Armor, PickWeighted(own, weights));
-            for (int i = 0; i < def.air; i++) Sim.NewDivision(c.tag, UnitType.Air, PickWeighted(own, weights));
+            int nInf = StartCount(def.inf, 0.32f), nArm = StartCount(def.arm, 0.5f), nAir = StartCount(def.air, 0.6f);
+            if (historical && c.ai && c.tag == "GER") { nInf += 5; nArm += 2; } // gercek senaryo: Alman yapay zekasi savasa hazir baslar
+            for (int i = 0; i < nInf; i++) Sim.NewDivision(c.tag, UnitType.Infantry, PickWeighted(own, weights));
+            for (int i = 0; i < nArm; i++) Sim.NewDivision(c.tag, UnitType.Armor, PickWeighted(own, weights));
+            for (int i = 0; i < nAir; i++) Sim.NewDivision(c.tag, UnitType.Air, PickWeighted(own, weights));
             var ports = own.FindAll(p => Sim.SeaNext(p.id) != 0);
             if (ports.Count > 0)
             {

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""1939 bayraklari (sadelestirilmis) -> Assets/Resources/Flags/<TAG>.bytes (PNG).
-Almanya icin gamali hac yerine siyah-beyaz-kirmizi bayrak kullanilir."""
+"""1939 bayraklari -> Assets/Resources/Flags/<TAG>.bytes (PNG).
+Tarihsel olanlar burada cizilir; degismeyen amblemliler Tools/flag_svg (flag-icons, MIT) dosyalarindan alinir."""
 import math, os, sys, io
 from PIL import Image, ImageDraw
 W,H,S=192,128,4
@@ -39,8 +39,37 @@ def union_jack(W2,H2):
     d.rectangle([W2*0.5-H2*0.1,0,W2*0.5+H2*0.1,H2],fill='#c8102e'); d.rectangle([0,H2*0.4,W2,H2*0.6],fill='#c8102e')
     return im
 
+HERE=os.path.dirname(os.path.abspath(__file__))
+def svg(tag):
+    import cairosvg
+    png=cairosvg.svg2png(url=os.path.join(HERE,'flag_svg',tag+'.svg'),output_width=w,output_height=w*3//4)
+    im=Image.open(io.BytesIO(png)).convert('RGB'); top=(im.height-h)//2
+    return im.crop((0,top,w,top+h))
+
+def ger():
+    """1935-1945 devlet bayragi (tarihsel): kirmizi zemin, beyaz daire, 45 derece dondurulmus siyah gamali hac."""
+    im,d=new('#c8102e'); disc(d,0.5,0.5,0.375,'#ffffff')
+    u=h*0.1; cx,cy=w/2,h/2; a=math.radians(45); ca,sa=math.cos(a),math.sin(a)
+    def rect(x0,y0,x1,y1): d.polygon([(cx+(x*ca-y*sa)*u,cy+(x*sa+y*ca)*u) for x,y in ((x0,y0),(x1,y0),(x1,y1),(x0,y1))],fill='#111111')
+    rect(-0.5,-2.5,0.5,2.5); rect(-2.5,-0.5,2.5,0.5)
+    rect(0.5,-2.5,2.5,-1.5); rect(1.5,0.5,2.5,2.5); rect(-2.5,1.5,-0.5,2.5); rect(-2.5,-2.5,-1.5,-0.5)
+    return im
+
+def alb():
+    """1928-1939 Arnavut Kralligi: kartalin ustunde Iskender Bey migferi."""
+    im=svg('ALB'); eagle=im.resize((int(w*0.86),int(h*0.86)),Image.LANCZOS)
+    red=im.getpixel((4,4)); out=Image.new('RGB',(w,h),red); out.paste(eagle,((w-eagle.width)//2,h-eagle.height-int(h*0.01)))
+    d=ImageDraw.Draw(out); g='#e9b824'; cx=w*0.5; y=h*0.175
+    d.pieslice([cx-h*0.085,y-h*0.085,cx+h*0.085,y+h*0.085],180,360,fill=g)
+    d.rectangle([cx-h*0.095,y-h*0.008,cx+h*0.095,y+h*0.022],fill=g)
+    d.polygon([(cx-h*0.012,y-h*0.08),(cx,y-h*0.15),(cx+h*0.012,y-h*0.08)],fill=g)
+    for s_ in (-1,1): d.line([(cx+s_*h*0.01,y-h*0.11),(cx+s_*h*0.07,y-h*0.14),(cx+s_*h*0.085,y-h*0.09)],fill=g,width=int(h*0.018))
+    return out
+
 def make(tag):
-    if tag=='GER': return hs(['#111111','#f2f2f2','#c8102e'])[0]
+    if tag=='GER': return ger()
+    if tag=='ALB': return alb()
+    if tag in ('MEX','BRA','ARG','SAU','ECU','PAR','URU'): return svg(tag)
     if tag=='SOV':
         im,d=new('#cc0000'); g='#ffd700'
         star(d,0.17,0.14,0.08,g)
@@ -91,9 +120,6 @@ def make(tag):
     if tag=='GRE':
         im,d=hs(['#0d5eaf','#ffffff']*4+['#0d5eaf']); c=h*5/9
         d.rectangle([0,0,c,c],fill='#0d5eaf'); d.rectangle([c*0.4,0,c*0.6,c],fill='white'); d.rectangle([0,c*0.4,c,c*0.6],fill='white'); return im
-    if tag=='ALB':
-        im,d=new('#e41e20')
-        d.polygon(P([(0.5,0.3),(0.62,0.2),(0.66,0.32),(0.78,0.3),(0.72,0.46),(0.76,0.55),(0.62,0.55),(0.66,0.72),(0.54,0.66),(0.5,0.8),(0.46,0.66),(0.34,0.72),(0.38,0.55),(0.24,0.55),(0.28,0.46),(0.22,0.3),(0.34,0.32),(0.38,0.2)]),fill='#111111'); return im
     if tag=='EGY':
         im,d=new('#0b7a3b'); crescent(d,0.48,0.5,0.3,'#ffffff','#0b7a3b',0.4,0.82)
         for x,y in ((0.54,0.36),(0.6,0.5),(0.54,0.64)): star(d,x,y,0.065,'#ffffff')

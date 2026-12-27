@@ -8,64 +8,188 @@ namespace IronDawn
     // ordu gruplari, uyarilar, savas paneli ve muharebe ekrani
     public partial class HUD
     {
-        RectTransform groupBar, alertBar, warBar;
+        enum Mode { None, PickFront, DrawArrow, BoxSelect }
+        Mode mode = Mode.None;
+        ArmyGroup modeGroup;
+        public bool PickingFront { get { return mode == Mode.PickFront; } }
+
+        RectTransform alertBar, warBar;
         GameObject infoPanel; RectTransform infoBody; Text infoTitle;
-        int battleProv; string warTag;
+        GameObject banner; Text bannerText;
+        RectTransform boxRect; Button bBox;
+        int battleProv, armyTab; string warTag; bool armies;
         float nextSlow;
-        string groupSig = "", alertSig = "", warSig = "";
-        bool pickingFront;
-        Button bStop, bHalf, bGather, bGroup, bFront, bMode;
+        string alertSig = "", warSig = "";
+        Button bStop, bHalf, bGather, bGroup, bFront, bMode, bArrow, bArmy;
 
         void BuildWarUI()
         {
-            groupBar = UIKit.R(safe, "Groups"); UIKit.Place(groupBar, 0, 1, 0, 1, 10, -228, 200, 300);
             alertBar = UIKit.R(safe, "Alerts"); UIKit.Place(alertBar, 0, 1, 0, 1, 460, -92, 1000, 58);
             warBar = UIKit.R(safe, "Wars"); UIKit.Place(warBar, 1, 0, 1, 0, -10, 130, 600, 66);
+            bBox = UIKit.Btn(safe, "Alan Seç", Theme.Bg, () => { if (mode == Mode.BoxSelect) EndMode(); else StartMode(Mode.BoxSelect, null); }, 24);
+            UIKit.Place((RectTransform)bBox.transform, 0, 0, 0, 0, 10, 130, 150, 70);
+            var box = UIKit.Panel(safe.parent, new Color(1f, 0.85f, 0.35f, 0.22f), false, "SelectBox"); box.raycastTarget = false;
+            boxRect = box.rectTransform; boxRect.anchorMin = boxRect.anchorMax = Vector2.zero; boxRect.pivot = Vector2.zero; boxRect.gameObject.SetActive(false);
+
+            var bn = UIKit.Panel(safe, new Color(0.1f, 0.08f, 0.04f, 0.95f), true, "Banner"); banner = bn.gameObject;
+            UIKit.Place(bn.rectTransform, 0.5f, 1, 0.5f, 1, 0, -160, 860, 70);
+            bannerText = UIKit.Label(bn.transform, "", 24, Theme.Accent, TextAnchor.MiddleLeft, FontStyle.Bold); UIKit.Place(bannerText.rectTransform, 0, 0.5f, 0, 0.5f, 20, 0, 650, 60);
+            var cancel = UIKit.Btn(bn.transform, "Vazgeç", Theme.BtnDanger, EndMode, 22); UIKit.Place((RectTransform)cancel.transform, 1, 0.5f, 1, 0.5f, -8, 0, 160, 56);
+            banner.SetActive(false);
+
             var p = UIKit.Panel(safe, Theme.Panel, true, "InfoPanel");
-            infoPanel = p.gameObject; UIKit.Place(p.rectTransform, 0.5f, 0.5f, 0.5f, 0.5f, 0, 0, 920, 540);
+            infoPanel = p.gameObject; UIKit.Place(p.rectTransform, 0.5f, 0.5f, 0.5f, 0.5f, 0, 0, 920, 590);
             var top = UIKit.Panel(p.transform, Theme.Accent, false, "Top"); UIKit.Place(top.rectTransform, 0, 1, 0, 1, 0, 0, 920, 4);
             infoTitle = UIKit.Label(p.transform, "", 29, Theme.Text, TextAnchor.MiddleCenter, FontStyle.Bold); UIKit.Place(infoTitle.rectTransform, 0.5f, 1, 0.5f, 1, 0, -10, 760, 58);
             var close = UIKit.IconBtn(p.transform, "close", null, Theme.BtnDanger, CloseInfo, 28); UIKit.Place((RectTransform)close.transform, 1, 1, 1, 1, -10, -10, 68, 58);
-            infoBody = UIKit.R(p.transform, "Body"); UIKit.Place(infoBody, 0.5f, 0, 0.5f, 0, 0, 14, 880, 450);
+            infoBody = UIKit.R(p.transform, "Body"); UIKit.Place(infoBody, 0.5f, 0, 0.5f, 0, 0, 14, 880, 500);
             infoPanel.SetActive(false);
         }
 
-        void CloseInfo() { battleProv = 0; warTag = null; infoPanel.SetActive(false); }
+        void CloseInfo() { battleProv = 0; warTag = null; armies = false; infoPanel.SetActive(false); }
 
         void UpdateWarUI()
         {
             if (Time.unscaledTime < nextSlow) return;
             nextSlow = Time.unscaledTime + 0.4f;
-            RefreshGroups(); RefreshAlerts(); RefreshWars();
-            if (infoPanel.activeSelf) { if (battleProv > 0) DrawBattle(); else if (warTag != null) DrawWar(); }
+            RefreshAlerts(); RefreshWars();
+            if (infoPanel.activeSelf) { if (battleProv > 0) DrawBattle(); else if (warTag != null) DrawWar(); else if (armies) DrawArmies(); }
         }
 
-        public void ResetWarUI() { groupSig = alertSig = warSig = ""; nextSlow = 0; pickingFront = false; if (infoPanel != null) CloseInfo(); }
+        public void ResetWarUI() { alertSig = warSig = ""; nextSlow = 0; if (infoPanel != null) { CloseInfo(); EndMode(); } }
 
-        // ------------------ ordu gruplari (sol) ------------------
-        void RefreshGroups()
+        // ------------------ dokunma / cizim modlari ------------------
+        void StartMode(Mode m, ArmyGroup g)
         {
-            var sig = new System.Text.StringBuilder();
-            foreach (var g in Game.groups) sig.Append(g.name).Append(Command.Members(g).Count).Append(g.front).Append(g.attack).Append(Command.GroupOf(Selection.units) == g).Append(';');
-            if (sig.ToString() == groupSig) return;
-            groupSig = sig.ToString();
-            UIKit.ClearChildren(groupBar);
-            for (int i = 0; i < Game.groups.Count; i++)
+            EndMode(); CloseInfo();
+            mode = m; modeGroup = g;
+            banner.SetActive(true);
+            bannerText.text = m == Mode.PickFront ? "Cephe: haritada hedef ülkeye dokun"
+                : m == Mode.DrawArrow ? "Parmağınla düşman toprağına doğru ok çiz" : "Parmağınla birliklerin etrafına kutu çiz";
+            if (m == Mode.DrawArrow || m == Mode.BoxSelect) MapCamera.I.Capture = OnCapture;
+            if (m == Mode.BoxSelect) UIKit.SetText(bBox, "Vazgeç");
+        }
+
+        void EndMode()
+        {
+            mode = Mode.None; modeGroup = null;
+            if (MapCamera.I != null) MapCamera.I.Capture = null;
+            if (banner != null) banner.SetActive(false);
+            if (boxRect != null) boxRect.gameObject.SetActive(false);
+            if (bBox != null) UIKit.SetText(bBox, "Alan Seç");
+            if (UnitVisuals.I != null) UnitVisuals.I.Preview(null);
+        }
+
+        public void FrontTap(int prov)
+        {
+            var g = modeGroup;
+            if (g == null || !Game.groups.Contains(g)) { EndMode(); return; }
+            string msg = prov > 0 ? Command.SetFront(g, prov) : null;
+            if (msg == null) { Toast("Sınır komşumuz olan bir ülkenin toprağına dokun.", 0); return; }
+            EndMode(); Toast(msg, 1); RefreshPanels();
+        }
+
+        void OnCapture(Vector2 from, Vector2 to, bool ended)
+        {
+            var cam = MapCamera.I.cam;
+            if (mode == Mode.BoxSelect)
             {
-                var g = Game.groups[i];
-                var mem = Command.Members(g);
-                bool sel = Command.GroupOf(Selection.units) == g;
-                string order = string.IsNullOrEmpty(g.front) ? "" : (g.attack ? "  ▲ " : "  ■ ") + g.front;
-                var b = UIKit.Btn(groupBar, g.name + " (" + mem.Count + ")" + order, sel ? Theme.BtnAccent : Theme.Bg, () =>
+                Vector2 min = Vector2.Min(from, to), max = Vector2.Max(from, to);
+                float sf = canvas.scaleFactor;
+                boxRect.gameObject.SetActive(!ended);
+                boxRect.anchoredPosition = min / sf; boxRect.sizeDelta = (max - min) / sf;
+                if (!ended) return;
+                var l = new List<Division>();
+                foreach (var d in Game.divisions)
                 {
-                    var m = Command.Members(g);
-                    if (m.Count == 0) return;
-                    pickingFront = false;
-                    Selection.SelectUnits(m, m[0].prov);
-                    MapCamera.I.FocusOn(Game.provs[m[0].prov].pos);
-                }, 19);
-                UIKit.Place((RectTransform)b.transform, 0, 1, 0, 1, 0, -i * 58, 200, 52);
+                    if (d.owner != Game.playerTag) continue;
+                    Vector3 sp = cam.WorldToScreenPoint(UnitVisuals.WorldPos(d));
+                    if (sp.z > 0 && sp.x >= min.x - 30 && sp.x <= max.x + 30 && sp.y >= min.y - 30 && sp.y <= max.y + 30) l.Add(d);
+                }
+                EndMode();
+                if (l.Count > 0) Selection.SelectUnits(l, l[0].prov); else Toast("Kutunun içinde birliğin yok.", 0);
+                return;
             }
+            Vector3 a, b;
+            if (!MapRenderer.Raycast(cam, from, out a) || !MapRenderer.Raycast(cam, to, out b)) return;
+            if (!ended) { UnitVisuals.I.Preview(new List<Vector3> { a, b }); return; }
+            var g = modeGroup;
+            if (g == null || !Game.groups.Contains(g) || (to - from).magnitude < 30f) { UnitVisuals.I.Preview(null); return; }
+            int id = MapData.ProvinceAtWorld(b);
+            string msg = id > 0 ? Command.SetArrow(g, id) : null;
+            UnitVisuals.I.Preview(null);
+            if (msg == null) { Toast("Okun ucu komşu düşman ülkesinin toprağında olmalı.", 0); return; }
+            EndMode(); Toast(msg, 1); RefreshPanels();
+        }
+
+        // ------------------ ordu sekmeleri ------------------
+        void ToggleArmies()
+        {
+            if (armies) { CloseInfo(); return; }
+            EndMode(); CloseInfo(); armies = true; infoPanel.SetActive(true); DrawArmies();
+        }
+
+        ArmyGroup EnsureGroup()
+        {
+            var g = Command.GroupOf(Selection.units) ?? Command.Create(Selection.units);
+            if (g == null) Toast("En fazla " + Command.MaxGroups + " ordu olabilir.", 2);
+            return g;
+        }
+
+        void DrawArmies()
+        {
+            Command.Prune();
+            infoTitle.text = "Ordular";
+            UIKit.ClearChildren(infoBody);
+            int count = Game.groups.Count;
+            armyTab = Mathf.Clamp(armyTab, 0, Mathf.Max(0, count - 1));
+            for (int i = 0; i < count; i++)
+            {
+                int k = i;
+                var b = UIKit.Btn(infoBody, Game.groups[i].name, i == armyTab ? Theme.BtnAccent : Theme.PanelLight, () => { armyTab = k; DrawArmies(); }, 22);
+                UIKit.Place((RectTransform)b.transform, 0, 1, 0, 1, i * 148, 0, 142, 66);
+            }
+            if (count < Command.MaxGroups)
+            {
+                var b = UIKit.Btn(infoBody, "+ Yeni", Theme.Btn, () =>
+                {
+                    var loose = Game.divisions.FindAll(d => d.owner == Game.playerTag && (d.type == UnitType.Infantry || d.type == UnitType.Armor) && !Game.groups.Exists(g => g.divs.Contains(d.id)));
+                    var sel = Selection.units.Count > 0 ? new List<Division>(Selection.units) : loose;
+                    if (sel.Count == 0) { Toast("Boşta birlik yok. Önce birlik seç.", 0); return; }
+                    Command.Create(sel); armyTab = Game.groups.Count - 1; DrawArmies();
+                }, 22);
+                UIKit.Place((RectTransform)b.transform, 0, 1, 0, 1, count * 148, 0, 130, 66);
+            }
+            if (count == 0) { Line("Henüz ordun yok.", 170, 28, Theme.Text); Line("'+ Yeni' boştaki tüm kara birliklerini tek orduya toplar.", 220, 22, Theme.TextDim); return; }
+            var a = Game.groups[armyTab];
+            var mem = Command.Members(a);
+            float str = 0, org = 0; int inf = 0, arm = 0, dry = 0, fight = 0;
+            foreach (var d in mem) { str += d.strength / 100f; org += d.org / d.MaxOrg; if (d.type == UnitType.Infantry) inf++; else if (d.type == UnitType.Armor) arm++; if (!d.supplied) dry++; if (d.fighting) fight++; }
+            int n = Mathf.Max(1, mem.Count);
+            string order = string.IsNullOrEmpty(a.front) ? "Emir yok" : Game.C(a.front).name + " cephesi  ·  " + (a.attack ? "TAARRUZ" : "SAVUNMA") + (a.target > 0 ? "  →  " + Game.provs[a.target].name : "");
+            Line(order, 82, 27, Theme.Accent);
+            Line(mem.Count + " tümen  (" + inf + " piyade, " + arm + " zırhlı)   ·   savaşta " + fight + (dry > 0 ? "   ·   ikmalsiz " + dry : ""), 124, 22, dry > 0 ? Theme.Bad : Theme.Text);
+            Line("Güç", 170, 18, Theme.TextDim, -220, 380); Meter(200, -220, 380, str / n, Theme.Good);
+            Line("Organizasyon", 170, 18, Theme.TextDim, 220, 380); Meter(200, 220, 380, org / n, new Color(0.4f, 0.6f, 0.95f));
+            Tile("Cephe Kur", 0, 0, Theme.Btn, () => StartMode(Mode.PickFront, a));
+            Tile("Ok Çiz", 1, 0, Theme.Btn, () => StartMode(Mode.DrawArrow, a));
+            Tile(a.attack ? "Taarruz ▲" : "Savun ■", 2, 0, a.attack ? Theme.BtnDanger : Theme.BtnAccent, () => { ToggleAttack(a); DrawArmies(); });
+            Tile("Birlikleri Seç", 0, 1, Theme.Btn, () => { if (mem.Count == 0) return; CloseInfo(); Selection.SelectUnits(mem, mem[0].prov); MapCamera.I.FocusOn(Game.provs[mem[0].prov].pos); });
+            Tile("Emri Kaldır", 1, 1, Theme.Btn, () => { a.front = ""; a.attack = false; a.target = 0; foreach (var d in mem) if (!d.fighting) { d.path.Clear(); d.prog = 0; } DrawArmies(); });
+            Tile("Orduyu Dağıt", 2, 1, Theme.BtnDanger, () => { Game.groups.Remove(a); DrawArmies(); });
+        }
+
+        void Tile(string text, int col, int row, Color c, Action act)
+        {
+            var b = UIKit.Btn(infoBody, text, c, () => act(), 25);
+            UIKit.Place((RectTransform)b.transform, 0.5f, 1, 0.5f, 1, (col - 1) * 290, -250 - row * 108, 278, 96);
+        }
+
+        void ToggleAttack(ArmyGroup g)
+        {
+            if (g == null || string.IsNullOrEmpty(g.front)) { Toast("Önce cephe kur.", 0); return; }
+            if (!g.attack && !Game.Player.atWar.Contains(g.front)) { Toast("Taarruz için savaşta olman gerekiyor.", 2); return; }
+            g.attack = !g.attack; if (g.attack) Command.Run(g);
         }
 
         // ------------------ uyarilar (ust) ------------------
@@ -185,6 +309,7 @@ namespace IronDawn
             }
             var p = Game.provs[battleProv];
             infoTitle.text = p.name + " Muharebesi";
+            int width = Sim.Width(battleProv, bAtt);
             bool weAttack = bAtt.Exists(d => d.owner == Game.playerTag);
             var lists = new[] { bAtt, bDef };
             for (int i = 0; i < 2; i++)
@@ -197,6 +322,8 @@ namespace IronDawn
                 var kinds = new System.Text.StringBuilder();
                 for (int k = 0; k < 4; k++) if (n[k] > 0) kinds.Append(kinds.Length > 0 ? ", " : "").Append(n[k]).Append(' ').Append(U.UnitName((UnitType)k));
                 Line(kinds.ToString(), 136, 21, Theme.Text, x, 330);
+                int reserve = Mathf.Max(0, l.Count - width);
+                Line("Cephede " + (l.Count - reserve) + (reserve > 0 ? "  ·  yedekte " + reserve : ""), 282, 19, Theme.TextDim, x, 330);
                 Line("Güç", 176, 18, Theme.TextDim, x, 300); Meter(206, x, 300, str / l.Count, Theme.Good);
                 Line("Moral", 230, 18, Theme.TextDim, x, 300); Meter(260, x, 300, org / l.Count, new Color(0.4f, 0.6f, 0.95f));
             }
@@ -204,14 +331,23 @@ namespace IronDawn
             Line("%" + Mathf.RoundToInt(chance * 100f), 60, 54, col, 0, 200);
             Line("saldıran üstünlüğü", 124, 17, Theme.TextDim, 0, 200);
             Meter(154, 0, 180, chance, col);
-            Line("Arazi: " + U.TerrainName(p.terrain) + "   ·   saldırı x" + Sim.AttackTerrain(p.terrain).ToString("0.00") + "   ·   savunma x" + Sim.DefenceTerrain(p.terrain).ToString("0.00"), 302, 21, Theme.Text);
+            var fx = new List<string>();
+            fx.Add(U.TerrainName(p.terrain) + " (saldırı x" + Sim.AttackTerrain(p.terrain).ToString("0.00") + ", savunma x" + Sim.DefenceTerrain(p.terrain).ToString("0.00") + ")");
+            fx.Add("cephe genişliği " + width);
+            var mods = new List<string>();
+            if (bAtt.Exists(d => !d.seaMove && Rivers.Crosses(Game.provs[d.prov], p))) mods.Add("nehir geçişi: saldırı -%25");
+            int wx = Sim.Weather(p); if (wx == 1) mods.Add("kış: saldırı -%20"); else if (wx == 2) mods.Add("çamur: saldırı -%15");
+            if (bAtt.Exists(d => !d.supplied)) mods.Add("saldıran ikmalsiz");
+            if (bDef.Exists(d => !d.supplied)) mods.Add("savunan ikmalsiz");
+            Line(string.Join("   ·   ", fx.ToArray()), 324, 20, Theme.Text);
+            if (mods.Count > 0) Line(string.Join("   ·   ", mods.ToArray()), 356, 20, Theme.Accent);
             if (weAttack)
             {
                 var back = UIKit.Btn(infoBody, "SALDIRIYI DURDUR", Theme.BtnDanger, () =>
                 {
                     foreach (var d in Game.divisions)
                         if (d.owner == Game.playerTag && d.fighting && d.fightTarget == battleProv) { d.fighting = false; d.path.Clear(); d.prog = 0; }
-                    foreach (var g in Game.groups) g.attack = false;
+                    foreach (var g in Game.groups) { g.attack = false; g.target = 0; }
                     Game.RaiseDivisions(); CloseInfo();
                 }, 26);
                 UIKit.Place((RectTransform)back.transform, 0.5f, 0, 0.5f, 0, 0, 6, 420, 80);
@@ -221,36 +357,31 @@ namespace IronDawn
         // ------------------ birlik paneli dugmeleri ------------------
         void BuildUnitButtons(Transform p)
         {
-            bStop = Cmd(p, "Dur", 0, 1, () => { foreach (var d in Selection.units) { d.path.Clear(); d.prog = 0; } var g = Command.GroupOf(Selection.units); if (g != null) { g.front = ""; g.attack = false; } RefreshPanels(); });
-            bHalf = Cmd(p, "Yarısını Seç", 1, 1, () =>
+            bStop = Cmd(p, "Dur", 0, 2, () => { foreach (var d in Selection.units) { d.path.Clear(); d.prog = 0; } var g = Command.GroupOf(Selection.units); if (g != null) { g.front = ""; g.attack = false; g.target = 0; } RefreshPanels(); });
+            bHalf = Cmd(p, "Yarısını Seç", 1, 2, () =>
             {
                 if (Selection.units.Count < 2) return;
                 var half = Selection.units.GetRange(0, (Selection.units.Count + 1) / 2);
                 Selection.SelectUnits(new List<Division>(half), Selection.province);
             });
-            bGather = Cmd(p, "Birleştir", 2, 1, () =>
+            bGather = Cmd(p, "Birleştir", 2, 2, () =>
             {
                 var l = new List<Division>(Selection.units);
                 if (l.Count == 0) return;
                 string err = Sim.OrderMove(l, l[0].prov);
                 Toast(err ?? "Birlikler " + Game.provs[l[0].prov].name + " bölgesinde toplanıyor.", err == null ? 1 : 2);
             });
-            bGroup = Cmd(p, "Grup Yap", 0, 0, () =>
+            bGroup = Cmd(p, "Grup Yap", 0, 1, () =>
             {
                 var g = Command.GroupOf(Selection.units);
                 if (g != null && Command.Members(g).Count == Selection.units.Count) Game.groups.Remove(g);
-                else if (Command.Create(Selection.units) == null) Toast("En fazla " + Command.MaxGroups + " ordu grubu olabilir.", 2);
-                groupSig = ""; RefreshPanels();
+                else if (Command.Create(Selection.units) == null) Toast("En fazla " + Command.MaxGroups + " ordu olabilir.", 2);
+                RefreshPanels();
             });
-            bFront = Cmd(p, "Cephe", 1, 0, () => { pickingFront = !pickingFront; RefreshPanels(); });
-            bMode = Cmd(p, "Savun", 2, 0, () =>
-            {
-                var g = Command.GroupOf(Selection.units);
-                if (g == null || string.IsNullOrEmpty(g.front)) { Toast("Önce 'Cephe' ile bir ülke seç.", 0); return; }
-                if (!g.attack && !Game.Player.atWar.Contains(g.front)) { Toast("Taarruz için savaşta olman gerekiyor.", 2); return; }
-                g.attack = !g.attack; if (g.attack) Command.Run(g);
-                groupSig = ""; RefreshPanels();
-            });
+            bFront = Cmd(p, "Cephe", 1, 1, () => { var g = EnsureGroup(); if (g != null) StartMode(Mode.PickFront, g); });
+            bMode = Cmd(p, "Savun", 2, 1, () => { ToggleAttack(Command.GroupOf(Selection.units)); RefreshPanels(); });
+            bArrow = Cmd(p, "Ok Çiz", 0, 0, () => { var g = EnsureGroup(); if (g != null) StartMode(Mode.DrawArrow, g); });
+            bArmy = Cmd(p, "Ordular", 1, 0, ToggleArmies);
         }
 
         Button Cmd(Transform p, string text, int col, int row, Action act)
@@ -264,28 +395,7 @@ namespace IronDawn
         {
             var g = Command.GroupOf(Selection.units);
             UIKit.SetText(bGroup, g != null && Command.Members(g).Count == Selection.units.Count ? "Grubu Dağıt" : "Grup Yap");
-            UIKit.SetText(bFront, pickingFront ? "Vazgeç" : "Cephe");
             UIKit.SetText(bMode, g != null && g.attack ? "Taarruz ▲" : "Savun ■");
-        }
-
-        void DrawFrontPicker()
-        {
-            unitTitle.text = "Cephe: hangi ülke?";
-            var list = Command.Neighbors();
-            if (list.Count == 0) { var none = UIKit.Panel(unitList, Theme.PanelLight, true, "None"); UIKit.Item(none.rectTransform, 68); var t = UIKit.Label(none.transform, "Kara sınırı olan ülke yok.", 20, Theme.TextDim, TextAnchor.MiddleCenter); UIKit.Stretch(t.rectTransform); }
-            foreach (var c in list)
-            {
-                var tag = c.tag;
-                var b = UIKit.Btn(unitList, c.name + (Game.Player.atWar.Contains(tag) ? "  (savaşta)" : ""), Game.Player.atWar.Contains(tag) ? Theme.BtnDanger : Theme.PanelLight, () =>
-                {
-                    var g = Command.GroupOf(Selection.units) ?? Command.Create(Selection.units);
-                    pickingFront = false;
-                    if (g == null) Toast("En fazla " + Command.MaxGroups + " ordu grubu olabilir.", 2);
-                    else { g.front = tag; g.attack = false; Command.Run(g); Toast(g.name + " " + Game.C(tag).name + " sınırına yayılıyor.", 1); }
-                    groupSig = ""; RefreshPanels();
-                }, 21);
-                UIKit.Item((RectTransform)b.transform, 68);
-            }
         }
     }
 }

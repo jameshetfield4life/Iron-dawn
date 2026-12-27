@@ -114,6 +114,7 @@ namespace IronDawn
             Vector3 hit;
             if (!MapRenderer.Raycast(cam.cam, pos, out hit)) return;
             int id = MapData.ProvinceAtWorld(hit);
+            if (HUD.I != null && HUD.I.PickingFront) { HUD.I.FrontTap(id); return; }
             if (Selection.units.Count > 0)
             {
                 if (id == 0 || id == Selection.province) Selection.SelectProvince(id);
@@ -128,7 +129,7 @@ namespace IronDawn
             var g = Command.GroupOf(Selection.units);
             if (g != null && !string.IsNullOrEmpty(g.front))
             {
-                if (Command.Members(g).Count == Selection.units.Count) { g.front = ""; g.attack = false; }
+                if (Command.Members(g).Count == Selection.units.Count) { g.front = ""; g.attack = false; g.target = 0; }
                 else foreach (var d in Selection.units) g.divs.Remove(d.id);
             }
             string err = Sim.OrderMove(Selection.units, prov);

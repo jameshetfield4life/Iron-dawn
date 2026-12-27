@@ -319,7 +319,21 @@ def tower():
     m.cyl((0,1.02,0),(0,1.26,0),0.02,0.002,STEEL,5)
     return m
 
-MODELS={'soldier_ger':soldier('ger'),'soldier_brit':soldier('brit'),'soldier_gen':soldier('gen'),'tank':tank(),'plane':plane(),
+def cannon():
+    """sahra topu: piyade tumeninin yanindaki destek topu."""
+    m=M(); body=T(0.8); dk=C('26241f')
+    for sx in (-0.34,0.34):
+        m.cyl((sx-0.05,0.26,0),(sx+0.05,0.26,0),0.26,0.26,dk,12)
+        m.cyl((sx-0.06,0.26,0),(sx+0.06,0.26,0),0.09,0.09,STEEL,8)
+    m.box((0,0.26,0),(0.62,0.08,0.1),body)
+    m.box((0,0.42,0.06),(0.56,0.34,0.05),body,pitch=-8)
+    m.cyl((0,0.42,-0.1),(0,0.55,0.62),0.075,0.06,body,8)
+    m.cyl((0,0.55,0.60),(0,0.575,0.74),0.08,0.08,dk,8)
+    for sx in (-1,1): m.cyl((sx*0.08,0.24,-0.05),(sx*0.3,0.04,-0.7),0.04,0.035,body,6)
+    m.cyl((0,-0.02,-0.05),(0,0.012,-0.05),0.5,0.47,C('17181a'),14)
+    return m
+
+MODELS={'cannon':cannon(),'soldier_ger':soldier('ger'),'soldier_brit':soldier('brit'),'soldier_gen':soldier('gen'),'tank':tank(),'plane':plane(),
     'warship':warship(),'transport':transport(),'flagpole':flagpole(),
     'c_house':house(PLASTER,ROOF_R),'c_house2':house(STONE,ROOF_B),'c_block':block(),'c_church':church(),'c_mosque':mosque(),
     'c_factory':factory(),'c_pagoda':pagoda(),'c_tower':tower()}
