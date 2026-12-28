@@ -7,6 +7,8 @@ namespace IronDawn
     [Serializable]
     public class ArmyGroup
     {
+        public string general = "";
+        public float plan;
         public string name;
         public List<int> divs = new List<int>();
         public string front = "";   // hedef ulke etiketi, bos = cephe emri yok

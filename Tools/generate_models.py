@@ -82,63 +82,105 @@ class M:
 
 SKIN=C('d9a883'); BOOT=C('1d1a17'); LEATHER=C('4a3524'); GUN=C('2a2a2c'); WOOD=C('5a3a22'); STEEL=C('9aa0a6'); PACK=C('6b6446')
 
-def soldier(kind):
+# ---- eklemli asker parcalari: her parca kendi eklem noktasinda (0,0,0) ----
+UNI=T(1.0); UNI2=T(0.8)
+def ring8(y,rx,rz,z=0.0): return [(rx*math.cos(2*math.pi*k/8+math.pi/8),y,z+rz*math.sin(2*math.pi*k/8+math.pi/8)) for k in range(8)]
+
+def thigh():
     m=M()
-    uni=T(1.0); uni2=T(0.78); helm={'ger':C('3d4440'),'brit':C('5c5a3a'),'gen':C('4a5238')}[kind]
-    for sx,fz in ((-0.11,0.10),(0.11,-0.08)):   # bacaklar (adim)
-        hip=(sx*0.8,0.56,0.0); knee=(sx,0.31,fz*0.6); foot=(sx,0.07,fz)
-        m.cyl(hip,knee,0.085,0.065,uni2); m.cyl(knee,(sx,0.18,fz*0.85),0.065,0.058,uni2)
-        m.cyl((sx,0.20,fz*0.83),foot,0.066,0.062,BOOT)
-        m.box((sx,0.045,fz+0.035),(0.12,0.09,0.2),BOOT)
-    # govde
-    def ring(y,rx,rz,z=0.0): return [(rx*math.cos(2*math.pi*k/8+math.pi/8),y,z+rz*math.sin(2*math.pi*k/8+math.pi/8)) for k in range(8)]
-    m.loft([ring(0.54,0.17,0.12),ring(0.66,0.15,0.11),ring(0.90,0.22,0.135,0.01),ring(0.99,0.19,0.11,0.01)],uni)
-    m.loft([ring(0.60,0.168,0.126),ring(0.655,0.166,0.124)],LEATHER)
-    m.box((0,0.63,0.125),(0.05,0.045,0.02),STEEL)
+    m.cyl((0,0.03,0),(0,-0.27,0),0.092,0.068,UNI2,8)
+    return m
+
+def shin():
+    m=M()
+    m.cyl((0,0.0,0),(0,-0.14,0),0.07,0.06,UNI2,8)
+    m.cyl((0,-0.12,0),(0,-0.25,0),0.068,0.064,BOOT,8)
+    m.box((0,-0.255,0.04),(0.125,0.085,0.21),BOOT)
+    return m
+
+def torso():
+    """kalca eklemi (0,0,0)."""
+    m=M()
+    m.loft([ring8(-0.02,0.17,0.12),ring8(0.10,0.155,0.112),ring8(0.33,0.215,0.135,0.01),ring8(0.43,0.185,0.11,0.01)],UNI)
+    m.loft([ring8(-0.14,0.19,0.14),ring8(-0.02,0.175,0.132),ring8(0.05,0.162,0.122)],T(0.9))
+    m.loft([ring8(0.04,0.170,0.127),ring8(0.095,0.168,0.125)],LEATHER)
+    m.box((0,0.068,0.126),(0.05,0.045,0.02),STEEL)
     for sx in (-0.095,0.095):
-        m.box((sx,0.64,0.135),(0.085,0.08,0.05),LEATHER)
-        m.box((sx,0.82,0.135),(0.03,0.30,0.012),LEATHER)
-        m.box((sx*0.8,0.86,0.143),(0.075,0.06,0.02),uni2)
-    # uzun kaput etegi ve genis omuzlar (HoI4 tarzi tok siluet)
-    m.loft([ring(0.36,0.215,0.155),ring(0.50,0.19,0.14),ring(0.62,0.17,0.128)],T(0.9))
-    for sx in (-0.215,0.215): m.dome((sx,0.91,0.01),0.085,0.075,0.085,uni,8,2)
-    m.box((0,0.82,-0.19),(0.27,0.28,0.13),PACK)
-    m.cyl((-0.17,0.98,-0.17),(0.17,0.98,-0.17),0.055,0.055,C('57513a'))
-    m.cyl((0.15,0.55,-0.13),(0.19,0.55,-0.13),0.07,0.07,STEEL)
-    # kafa
-    m.cyl((0,0.98,0.01),(0,1.05,0.01),0.05,0.05,SKIN)
-    def hr(y,r): return [(r*math.cos(2*math.pi*k/8),y,0.015+r*math.sin(2*math.pi*k/8)) for k in range(8)]
-    m.loft([hr(1.03,0.055),hr(1.08,0.09),hr(1.15,0.092),hr(1.19,0.075)],SKIN)
-    for sx in (-0.033,0.033): m.box((sx,1.12,0.104),(0.022,0.016,0.008),BOOT)
-    m.box((0,1.09,0.108),(0.022,0.035,0.022),SKIN)
+        m.box((sx,0.08,0.135),(0.085,0.08,0.05),LEATHER)
+        m.box((sx,0.26,0.135),(0.028,0.28,0.012),LEATHER)
+        m.box((sx*0.8,0.30,0.145),(0.072,0.055,0.02),UNI2)
+    for sx in (-0.205,0.205): m.dome((sx,0.34,0.01),0.082,0.072,0.082,UNI,8,2)
+    m.box((0,0.25,-0.185),(0.27,0.27,0.13),PACK)
+    m.cyl((-0.17,0.41,-0.17),(0.17,0.41,-0.17),0.055,0.055,C('57513a'))
+    m.cyl((0.14,-0.02,-0.13),(0.19,-0.02,-0.13),0.07,0.07,STEEL)
+    m.cyl((0,0.42,0.01),(0,0.50,0.01),0.05,0.05,SKIN)
+    return m
+
+def head(kind):
+    """boyun eklemi (0,0,0)."""
+    m=M()
+    def hr(y,r): return [(r*math.cos(2*math.pi*k/10),y,0.015+r*math.sin(2*math.pi*k/10)) for k in range(10)]
+    m.loft([hr(0.02,0.062),hr(0.07,0.10),hr(0.15,0.102),hr(0.19,0.085)],SKIN)
+    for sx in (-0.037,0.037): m.box((sx,0.125,0.115),(0.024,0.018,0.008),BOOT)
+    m.box((0,0.092,0.12),(0.024,0.04,0.024),SKIN)
+    def brim(y0,y1,r0,r1,col,front=None):
+        a=[(r0*math.cos(2*math.pi*k/12),y0 if front is None or math.sin(2*math.pi*k/12)<0.3 else front,0.01+r0*1.05*math.sin(2*math.pi*k/12)) for k in range(12)]
+        b=[(r1*math.cos(2*math.pi*k/12),y1,0.01+r1*1.05*math.sin(2*math.pi*k/12)) for k in range(12)]
+        m.loft([a,b],col,False)
     if kind=='ger':
-        m.dome((0,1.165,0.005),0.115,0.11,0.12,helm)
-        m.loft([[(0.145*math.cos(2*math.pi*k/10),1.115 if math.sin(2*math.pi*k/10)<0.3 else 1.165,0.15*math.sin(2*math.pi*k/10)) for k in range(10)],
-                [(0.116*math.cos(2*math.pi*k/10),1.17,0.121*math.sin(2*math.pi*k/10)) for k in range(10)]],helm,False)
+        h=C('3b413d'); m.dome((0,0.165,0.005),0.126,0.115,0.132,h,12,3); brim(0.095,0.172,0.162,0.127,h,0.155)
     elif kind=='brit':
-        m.cyl((0,1.165,0.01),(0,1.182,0.01),0.175,0.165,helm,12)
-        m.dome((0,1.18,0.01),0.105,0.075,0.105,helm)
+        h=C('5c5a38'); m.cyl((0,0.165,0.01),(0,0.182,0.01),0.20,0.185,h,12); m.dome((0,0.175,0.01),0.118,0.085,0.122,h,12,3)
+    elif kind=='sov':
+        h=C('465232'); m.dome((0,0.15,0.008),0.132,0.135,0.14,h,12,3); brim(0.135,0.155,0.145,0.132,h); m.box((0,0.2,0.142),(0.038,0.038,0.012),C('b0302a'))
+    elif kind=='usa':
+        h=C('4b5034'); m.dome((0,0.15,0.01),0.138,0.128,0.148,h,12,3); brim(0.13,0.152,0.155,0.138,h)
+        m.cyl((0,0.165,0.01),(0,0.178,0.01),0.142,0.14,C('5b5a3c'),12,False)
+    elif kind=='fra':
+        h=C('4c5340'); m.dome((0,0.165,0.01),0.12,0.11,0.127,h,12,3); brim(0.14,0.168,0.165,0.12,h)
+        m.box((0,0.275,0.01),(0.028,0.035,0.17),h)
+    elif kind=='ita':
+        h=C('566052'); m.dome((0,0.155,0.008),0.132,0.13,0.14,h,12,3); brim(0.12,0.158,0.150,0.132,h)
+    elif kind=='jap':
+        h=C('6e6236'); m.dome((0,0.16,0.008),0.125,0.118,0.13,h,12,3); brim(0.145,0.163,0.140,0.126,h)
+        m.box((0,0.205,0.133),(0.03,0.03,0.01),C('e0bc3c')); m.box((0,0.09,-0.095),(0.17,0.12,0.015),C('8a7a48'))
+    elif kind=='tur':
+        h=C('5d5540'); m.dome((0,0.158,0.008),0.125,0.12,0.132,h,12,3); brim(0.13,0.162,0.152,0.126,h,0.155)
     else:
-        m.dome((0,1.158,0.008),0.122,0.115,0.128,helm)
-        m.cyl((0,1.15,0.008),(0,1.168,0.008),0.132,0.128,helm,10)
-    # kollar ve tufek
-    for sx,elbow,hand in ((-1,(-0.27,0.72,0.08),(-0.02,0.76,0.30)),(1,(0.28,0.70,-0.01),(0.12,0.70,0.12))):
-        sh=(sx*0.21,0.93,0.01)
-        m.cyl(sh,elbow,0.07,0.055,uni); m.cyl(elbow,hand,0.055,0.042,uni)
+        h=C('4a5238'); m.dome((0,0.158,0.008),0.128,0.118,0.134,h,12,3); brim(0.14,0.162,0.140,0.128,h)
+    return m
+
+def arms():
+    """omuz hizasi (0,0,0): iki kol ve tufek; one dogru egilerek nisan alir."""
+    m=M()
+    for sx,elbow,hand in ((-1,(-0.27,-0.21,0.08),(-0.02,-0.17,0.30)),(1,(0.28,-0.23,-0.01),(0.12,-0.23,0.12))):
+        sh=(sx*0.21,0.0,0.01)
+        m.cyl(sh,elbow,0.07,0.055,UNI,8); m.cyl(elbow,hand,0.055,0.042,UNI,8)
         m.dome((hand[0],hand[1]-0.02,hand[2]),0.043,0.055,0.043,SKIN,6,2)
-    m.box((0.14,0.665,0.02),(0.055,0.11,0.24),WOOD,yaw=-18,pitch=-12)
-    m.box((0.055,0.735,0.25),(0.05,0.065,0.34),WOOD,yaw=-18,pitch=-12)
-    m.cyl((0.02,0.775,0.33),(-0.13,0.875,0.80),0.018,0.015,GUN,6)
-    m.cyl((-0.13,0.875,0.80),(-0.17,0.905,0.94),0.012,0.002,STEEL,4)
-    m.box((0.07,0.79,0.2),(0.02,0.03,0.08),GUN,yaw=-18,pitch=-12)
-    # basi ve govdeyi kalinlastir: kucuk ekranda okunakli olsun
-    def fat(v):
-        x,y,z=v
-        if y>1.0: return (x*1.28, 1.0+(y-1.0)*1.22, 0.015+(z-0.015)*1.28) if abs(x)<0.2 and abs(z)<0.2 else v
-        return (x*1.14,y,z*1.14) if z<0.3 else v
-    m.v=[fat(v) for v in m.v]
-    # ayak altinda koyu taban: figur haritadan ayrilir
-    m.cyl((0,-0.02,0.04),(0,0.015,0.04),0.37,0.35,C('17181a'),14)
+    m.box((0.14,-0.265,0.02),(0.055,0.11,0.24),WOOD,yaw=-18,pitch=-12)
+    m.box((0.055,-0.195,0.25),(0.05,0.065,0.34),WOOD,yaw=-18,pitch=-12)
+    m.cyl((0.02,-0.155,0.33),(-0.13,-0.055,0.80),0.018,0.015,GUN,6)
+    m.cyl((-0.13,-0.055,0.80),(-0.17,-0.025,0.94),0.012,0.002,STEEL,4)
+    m.box((0.07,-0.14,0.2),(0.02,0.03,0.08),GUN,yaw=-18,pitch=-12)
+    return m
+
+def truck():
+    m=M(); body=T(0.95); dk=T(0.7); tyre=C('1c1b19')
+    m.box((0,0.34,0.0),(0.74,0.1,2.1),C('2c2d28'))
+    m.box((0,0.55,0.88),(0.52,0.32,0.46),body)                 # motor kaputu
+    m.box((0,0.55,1.12),(0.4,0.26,0.03),C('3a3b36'))
+    m.box((0,0.72,0.40),(0.78,0.62,0.52),body)                 # kabin
+    m.box((0,0.87,0.665),(0.66,0.2,0.012),C('7fa8c4'))
+    for sx in (-0.393,0.393): m.box((sx,0.86,0.42),(0.012,0.2,0.34),C('7fa8c4'))
+    m.box((0,0.52,-0.52),(0.86,0.26,1.16),dk)                  # kasa
+    canvas=C('8d8259')
+    def arch(z): return [(-0.42,0.65,z),(-0.42,0.98,z),(-0.24,1.12,z),(0.24,1.12,z),(0.42,0.98,z),(0.42,0.65,z)]
+    m.loft([arch(-1.08),arch(0.02)],canvas)
+    for z in (0.78,-0.35,-0.85):
+        for sx in (-0.44,0.44):
+            m.cyl((sx-0.09,0.23,z),(sx+0.09,0.23,z),0.23,0.23,tyre,10)
+            m.cyl((sx*1.22,0.23,z),(sx*1.24,0.23,z),0.09,0.08,STEEL,8)
+    for sx in (-0.2,0.2): m.cyl((sx,0.55,1.11),(sx,0.55,1.15),0.055,0.06,C('e6dfae'),6)
     return m
 
 def tank():
@@ -319,6 +361,51 @@ def tower():
     m.cyl((0,1.02,0),(0,1.26,0),0.02,0.002,STEEL,5)
     return m
 
+# ---------------- koy ve doga ----------------
+def barn():
+    m=M()
+    m.box((0,0.085,0),(0.26,0.17,0.36),C('8c4a35')); m.gable((0,0.17,0),0.30,0.13,0.39,C('5b4636'))
+    m.box((0,0.065,0.182),(0.09,0.13,0.008),C('4a3020'))
+    return m
+def windmill():
+    m=M()
+    m.cyl((0,0,0),(0,0.36,0),0.12,0.075,C('d8d0bb'),8); m.cyl((0,0.36,0),(0,0.47,0),0.095,0.004,C('6b4a38'),8)
+    for k in range(4):
+        a=math.radians(45+90*k); dx,dy=math.cos(a),math.sin(a)
+        p=lambda r,w:(dx*r-dy*w,0.34+dy*r+dx*w,0.125)
+        m.face([p(0.03,0),p(0.30,0),p(0.30,0.07),p(0.08,0.03)],C('efe8d2'),(0,0.34,0))
+    windows(m,0.14,0.2,0.08,1,1,0.12)
+    return m
+def adobe():
+    m=M()
+    m.box((0,0.08,0),(0.26,0.16,0.26),C('d8b98a')); m.box((0,0.17,0),(0.28,0.025,0.28),C('b8956a'))
+    m.box((0.17,0.055,0.03),(0.12,0.11,0.16),C('cfae7e'))
+    windows(m,0.26,0.26,0.05,2,1,0.11)
+    return m
+def izba():
+    m=M()
+    m.box((0,0.08,0),(0.24,0.16,0.30),C('7a5a3c')); m.gable((0,0.16,0),0.30,0.16,0.34,C('4f4438'))
+    windows(m,0.24,0.30,0.05,2,1,0.11)
+    return m
+def pine():
+    m=M()
+    m.cyl((0,0,0),(0,0.06,0),0.022,0.018,C('4f3b28'),4)
+    m.cyl((0,0.045,0),(0,0.17,0),0.085,0.02,C('39573a'),5,False)
+    m.cyl((0,0.11,0),(0,0.25,0),0.062,0.002,C('426342'),5,False)
+    return m
+def leaf():
+    m=M()
+    m.cyl((0,0,0),(0,0.09,0),0.02,0.016,C('5a432c'),4)
+    m.loft([[(r*math.cos(2*math.pi*k/6),y,r*math.sin(2*math.pi*k/6)) for k in range(6)] for y,r in ((0.07,0.045),(0.12,0.085),(0.17,0.07),(0.205,0.015))],C('567545'))
+    return m
+def palm():
+    m=M()
+    m.cyl((0,0,0),(0.025,0.2,0),0.018,0.012,C('7a6040'),4)
+    for k in range(5):
+        a=2*math.pi*k/5
+        m.face([(0.025,0.2,0),(0.025+0.06*math.cos(a-0.3),0.215,0.06*math.sin(a-0.3)),(0.025+0.13*math.cos(a),0.165,0.13*math.sin(a)),(0.025+0.06*math.cos(a+0.3),0.215,0.06*math.sin(a+0.3))],C('5d7f42'),(0.025,0.0,0))
+    return m
+
 def cannon():
     """sahra topu: piyade tumeninin yanindaki destek topu."""
     m=M(); body=T(0.8); dk=C('26241f')
@@ -330,10 +417,10 @@ def cannon():
     m.cyl((0,0.42,-0.1),(0,0.55,0.62),0.075,0.06,body,8)
     m.cyl((0,0.55,0.60),(0,0.575,0.74),0.08,0.08,dk,8)
     for sx in (-1,1): m.cyl((sx*0.08,0.24,-0.05),(sx*0.3,0.04,-0.7),0.04,0.035,body,6)
-    m.cyl((0,-0.02,-0.05),(0,0.012,-0.05),0.5,0.47,C('17181a'),14)
     return m
 
-MODELS={'cannon':cannon(),'soldier_ger':soldier('ger'),'soldier_brit':soldier('brit'),'soldier_gen':soldier('gen'),'tank':tank(),'plane':plane(),
+MODELS={'cannon':cannon(),'s_thigh':thigh(),'s_shin':shin(),'s_torso':torso(),'s_arms':arms(),**{'s_head_'+k:head(k) for k in ('ger','brit','sov','usa','fra','ita','jap','tur','gen')},'truck':truck(),
+    'v_barn':barn(),'v_mill':windmill(),'v_adobe':adobe(),'v_izba':izba(),'t_pine':pine(),'t_leaf':leaf(),'t_palm':palm(),'tank':tank(),'plane':plane(),
     'warship':warship(),'transport':transport(),'flagpole':flagpole(),
     'c_house':house(PLASTER,ROOF_R),'c_house2':house(STONE,ROOF_B),'c_block':block(),'c_church':church(),'c_mosque':mosque(),
     'c_factory':factory(),'c_pagoda':pagoda(),'c_tower':tower()}

@@ -27,7 +27,7 @@ Shader "IronDawn/Map"
             sampler2D _Pal;
             sampler2D _Terr, _Coast, _Noise;
             float4 _TexSize;
-            float _Sel, _Hover, _BorderW, _Flat;
+            float _Sel, _Hover, _BorderW, _Flat, _Snow, _Clouds;
 
             struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; };
             struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float3 nrm : TEXCOORD1; float h : TEXCOORD2; float3 wp : TEXCOORD3; };
@@ -160,9 +160,33 @@ Shader "IronDawn/Map"
                     float nid2 = idAt(uv + o4[k] * t * bw * 2.2);
                     if (nid2 != id && landAt(nid2) > 0.5 && abs(palAt(nid2, 1).r - oc) > 0.001) country = max(country, 0.8);
                 }
+                // kis: kuzey enlemleri karla kaplanir (uv.y 1 = kuzey)
+                float north = smoothstep(0.66, 0.80, uv.y + (dBig.b - 0.5) * 0.06);
+                col = lerp(col, float3(0.86, 0.89, 0.93) * (0.9 + 0.16 * dFine.b), north * _Snow * (0.45 + 0.2 * dMid.b));
                 col *= light;
+                // agir agir gecen bulut golgeleri
+                float cloud = tex2D(_Noise, wp * 0.012 + float2(_Time.y * 0.0045, _Time.y * 0.0018)).b;
+                col *= 1.0 - smoothstep(0.52, 0.72, cloud) * 0.17 * _Clouds;
                 col = lerp(col, col * 0.55, edge * 0.55);
                 col = lerp(col, float3(0.05, 0.05, 0.07), country * 0.75);
+
+                // cephe hatti: kontrol eden taraflar dusman ise kizil parilti
+                float mySide = floor(palAt(id, 1).g * 255.0 / 100.0 + 0.5);
+                if (mySide > 0.5)
+                {
+                    float front = 0.0;
+                    for (int k = 0; k < 4; k++)
+                        for (int r = 1; r <= 2; r++)
+                        {
+                            float nid = idAt(uv + o4[k] * t * bw * (r * 1.7));
+                            if (nid == id || landAt(nid) < 0.5) continue;
+                            float os = floor(palAt(nid, 1).g * 255.0 / 100.0 + 0.5);
+                            if (os > 0.5 && abs(os - mySide) > 0.5) front = max(front, r == 1 ? 1.0 : 0.5);
+                        }
+                    float glow = 0.82 + 0.18 * sin(_Time.y * 2.6 + (px.x + px.y) * 0.08);
+                    float3 fc = mySide < 1.5 ? float3(0.98, 0.78, 0.3) : float3(0.9, 0.24, 0.18);
+                    col = lerp(col, fc * glow, front * 0.85);
+                }
 
                 // secim
                 if (abs(id - _Sel) < 0.5 && _Sel > 0.5)

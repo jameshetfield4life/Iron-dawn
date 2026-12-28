@@ -33,16 +33,6 @@ namespace IronDawn
             return m;
         }
 
-        public static Mesh Soldier(string tag)
-        {
-            if (tag == "GER") return Load("soldier_ger");
-            if (tag == "ENG" || tag == "CAN" || tag == "USA" || tag == "AST" || tag == "NZL" || tag == "SAF") return Load("soldier_brit");
-            return Load("soldier_gen");
-        }
-        public static Mesh Tank() { return Load("tank"); }
-        public static Mesh Plane() { return Load("plane"); }
-        public static Mesh Warship() { return Load("warship"); }
-        public static Mesh Transport() { return Load("transport"); }
         public static Mesh FlagPole() { return Load("flagpole"); }
 
         // dalgalanan bayrak bezi (UV'li, bolumlu)
@@ -111,16 +101,38 @@ namespace IronDawn
             return Mathf.Max(x, z) * 1.12f;
         }
 
-        static readonly List<Vector3> occupied = new List<Vector3>(); // x, z = merkez; y = yaricap
+        // yerlesmis yapilar 1 birimlik izgarada tutulur (binlerce nesnede hizli kontrol)
+        static readonly Dictionary<long, List<Vector3>> grid = new Dictionary<long, List<Vector3>>(); // x, z = merkez; y = yaricap
+        static readonly Dictionary<long, List<Vector3>> decorGrid = new Dictionary<long, List<Vector3>>();
+        static bool decorating;
 
-        static bool Fits(float x, float z, float r)
+        static long Cell(int cx, int cz) { return cx * 100000L + cz; }
+
+        static bool Clash(Dictionary<long, List<Vector3>> g, float x, float z, float r)
         {
-            foreach (var o in occupied)
-            {
-                float dx = o.x - x, dz = o.z - z, m = o.y + r;
-                if (dx * dx + dz * dz < m * m) return false;
-            }
-            return true;
+            int cx = Mathf.FloorToInt(x), cz = Mathf.FloorToInt(z);
+            for (int i = -1; i <= 1; i++)
+                for (int j = -1; j <= 1; j++)
+                {
+                    List<Vector3> l;
+                    if (!g.TryGetValue(Cell(cx + i, cz + j), out l)) continue;
+                    foreach (var o in l)
+                    {
+                        float dx = o.x - x, dz = o.z - z, m = o.y + r;
+                        if (dx * dx + dz * dz < m * m) return true;
+                    }
+                }
+            return false;
+        }
+
+        static bool Fits(float x, float z, float r) { return !Clash(grid, x, z, r) && !(decorating && Clash(decorGrid, x, z, r)); }
+
+        static void Occupy(float x, float z, float r)
+        {
+            var g = decorating ? decorGrid : grid;
+            long key = Cell(Mathf.FloorToInt(x), Mathf.FloorToInt(z));
+            List<Vector3> l; if (!g.TryGetValue(key, out l)) { l = new List<Vector3>(); g[key] = l; }
+            l.Add(new Vector3(x, r, z));
         }
 
         // birlik modeli sehrin uzerine denk gelirse guneye kaydirilir
@@ -135,7 +147,7 @@ namespace IronDawn
         {
             var chunks = new Dictionary<int, Chunk>();
             var rnd = new System.Random(5);
-            occupied.Clear();
+            grid.Clear(); decorating = false;
             var all = new List<KeyValuePair<CityInfo, Province>>();
             for (int i = 1; i < Game.provs.Length; i++)
                 foreach (var c in Game.provs[i].cities) if (c.vp >= 5) all.Add(new KeyValuePair<CityInfo, Province>(c, Game.provs[i]));
@@ -169,16 +181,116 @@ namespace IronDawn
                         if (!Fits(pos.x, pos.z, rad) || !MapData.IsLand(MapData.ProvinceAtWorld(pos))) continue;
                         pos.y = MapData.SurfaceY(pos) - 0.02f;
                         ch.Add(GetPart(name), pos, yaw, scale);
-                        occupied.Add(new Vector3(pos.x, rad, pos.z)); placed++;
+                        Occupy(pos.x, pos.z, rad); placed++;
                         break;
                     }
                 }
             }
+            return Meshes(chunks, "Cities");
+        }
+
+        // ---------- koyler ve agac kumeleri (kalite ayarina gore) ----------
+        static bool Muslim(string tag)
+        {
+            switch (tag) { case "TUR": case "EGY": case "IRQ": case "IRN": case "SAU": case "AFG": case "ALB": case "YEM": case "LIB": case "PER": return true; }
+            return false;
+        }
+
+        public static List<Mesh> Decor(int quality)
+        {
+            var chunks = new Dictionary<int, Chunk>();
+            var rnd = new System.Random(17);
+            decorGrid.Clear(); decorating = true;
+            for (int i = 1; i < Game.provs.Length; i++)
+            {
+                var p = Game.provs[i];
+                if (p.IsSea) continue;
+                int key = (p.cx / 400) * 100 + p.cy / 400;
+                Chunk ch; if (!chunks.TryGetValue(key, out ch)) { ch = new Chunk(); chunks[key] = ch; }
+                float radius = Mathf.Clamp(Mathf.Sqrt(p.area) * MapData.Scale * 0.42f, 0.5f, 3.2f);
+                float lat = MapData.meta.north - p.cy / MapData.meta.ky;
+                bool desert = p.terrain == Terrain.Desert;
+                string tag = p.baseTag ?? "";
+
+                // koy
+                int villages = p.terrain == Terrain.Urban ? 0 : Mathf.Clamp(p.area / 22000 + 1, 1, 3);
+                float chance = quality == 0 ? 0.35f : quality == 1 ? 0.65f : 1f;
+                for (int n = 0; n < villages; n++)
+                {
+                    if ((float)rnd.NextDouble() > chance * (desert ? 0.4f : p.terrain == Terrain.Mountain ? 0.4f : 1f)) continue;
+                    Vector3 c;
+                    if (!Spot(p, rnd, radius, out c)) continue;
+                    string[] set;
+                    if (desert) set = new[] { "v_adobe", "v_adobe", "v_adobe", Muslim(tag) ? "c_mosque" : "v_adobe" };
+                    else if (Muslim(tag)) set = new[] { "c_mosque", "v_adobe", "c_house", "c_house", "v_barn" };
+                    else if (tag == "SOV" || tag == "FIN" || tag == "MON") set = new[] { "c_church", "v_izba", "v_izba", "v_izba", "v_barn" };
+                    else if (tag == "JAP" || tag == "CHI" || tag == "MAN" || tag == "SIA") set = new[] { "c_pagoda", "v_izba", "v_izba", "c_house2" };
+                    else set = new[] { "c_church", "c_house", "c_house2", "v_barn", rnd.Next(tag == "NED" ? 1 : 3) == 0 ? "v_mill" : "c_house" };
+                    int count = 3 + rnd.Next(3);
+                    for (int k = 0; k < count; k++)
+                    {
+                        string name = set[k % set.Length];
+                        float scale = name == "c_mosque" || name == "c_pagoda" ? 0.3f : name == "c_church" ? 0.36f : 0.42f;
+                        float rad = Radius(name) * scale * 0.9f, yaw = rnd.Next(8) * 45f;
+                        for (int s = 0; s < 24; s++)
+                        {
+                            float ang = s * 2.399f + k, d = 0.06f * s;
+                            if (Put(ch, p, name, c.x + Mathf.Cos(ang) * d, c.z + Mathf.Sin(ang) * d, rad, yaw, scale)) break;
+                        }
+                    }
+                }
+
+                // agaclar: kucuk, soluk, seyrek
+                if (quality == 0) continue;
+                int clusters = p.terrain == Terrain.Forest ? 4 : p.terrain == Terrain.Hills || p.terrain == Terrain.Mountain ? 2 : desert ? 0 : 1;
+                if (desert && rnd.Next(5) == 0) clusters = 1;
+                for (int n = 0; n < clusters; n++)
+                {
+                    Vector3 c;
+                    if (!Spot(p, rnd, radius * 1.2f, out c)) continue;
+                    int count = (p.terrain == Terrain.Forest ? 8 : 4) - (quality == 1 ? 1 : 0);
+                    bool pine = lat > 56f || p.terrain == Terrain.Mountain || (p.terrain == Terrain.Forest && lat > 45f && n % 2 == 0);
+                    for (int k = 0; k < count; k++)
+                    {
+                        string name = desert || lat < 27f ? "t_palm" : pine ? "t_pine" : "t_leaf";
+                        float ang = k * 2.399f, d = 0.085f * Mathf.Sqrt(k + 0.3f);
+                        float scale = 0.55f + (float)rnd.NextDouble() * 0.25f;
+                        Put(ch, p, name, c.x + Mathf.Cos(ang) * d, c.z + Mathf.Sin(ang) * d, 0.05f * scale, rnd.Next(360), scale);
+                    }
+                }
+            }
+            decorating = false;
+            return Meshes(chunks, "Decor");
+        }
+
+        static bool Spot(Province p, System.Random rnd, float radius, out Vector3 at)
+        {
+            for (int tries = 0; tries < 6; tries++)
+            {
+                float a = (float)rnd.NextDouble() * 6.2832f, d = radius * (0.25f + 0.75f * (float)rnd.NextDouble());
+                at = new Vector3(p.pos.x + Mathf.Cos(a) * d, 0f, p.pos.z + Mathf.Sin(a) * d);
+                if (MapData.ProvinceAtWorld(at) == p.id) return true;
+            }
+            at = p.pos; return false;
+        }
+
+        static bool Put(Chunk ch, Province p, string name, float x, float z, float rad, float yaw, float scale)
+        {
+            var pos = new Vector3(x, 0f, z);
+            if (!Fits(x, z, rad) || MapData.ProvinceAtWorld(pos) != p.id) return false;
+            pos.y = MapData.SurfaceY(pos) - 0.015f;
+            ch.Add(GetPart(name), pos, yaw, scale);
+            Occupy(x, z, rad);
+            return true;
+        }
+
+        static List<Mesh> Meshes(Dictionary<int, Chunk> chunks, string name)
+        {
             var list = new List<Mesh>();
             foreach (var ch in chunks.Values)
             {
                 if (ch.v.Count == 0) continue;
-                var m = new Mesh { name = "Cities", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                var m = new Mesh { name = name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
                 m.SetVertices(ch.v); m.SetNormals(ch.n); m.SetColors(ch.c); m.SetTriangles(ch.t, 0);
                 m.RecalculateBounds(); list.Add(m);
             }

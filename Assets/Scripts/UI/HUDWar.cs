@@ -8,10 +8,11 @@ namespace IronDawn
     // ordu gruplari, uyarilar, savas paneli ve muharebe ekrani
     public partial class HUD
     {
-        enum Mode { None, PickFront, DrawArrow, BoxSelect }
+        enum Mode { None, PickFront, DrawArrow, BoxSelect, Paradrop }
         Mode mode = Mode.None;
         ArmyGroup modeGroup;
-        public bool PickingFront { get { return mode == Mode.PickFront; } }
+        public bool PickingFront { get { return mode == Mode.PickFront || mode == Mode.Paradrop; } }
+        Button bSpecial;
 
         RectTransform alertBar, warBar;
         GameObject infoPanel; RectTransform infoBody; Text infoTitle;
@@ -64,7 +65,7 @@ namespace IronDawn
             EndMode(); CloseInfo();
             mode = m; modeGroup = g;
             banner.SetActive(true);
-            bannerText.text = m == Mode.PickFront ? "Cephe: haritada hedef ülkeye dokun"
+            bannerText.text = m == Mode.Paradrop ? "İndirme için düşman eyaletine dokun" : m == Mode.PickFront ? "Cephe: haritada hedef ülkeye dokun"
                 : m == Mode.DrawArrow ? "Parmağınla düşman toprağına doğru ok çiz" : "Parmağınla birliklerin etrafına kutu çiz";
             if (m == Mode.DrawArrow || m == Mode.BoxSelect) MapCamera.I.Capture = OnCapture;
             if (m == Mode.BoxSelect) UIKit.SetText(bBox, "Vazgeç");
@@ -82,6 +83,14 @@ namespace IronDawn
 
         public void FrontTap(int prov)
         {
+            if (mode == Mode.Paradrop)
+            {
+                var d = Selection.units.Find(x => x.tmpl != null && x.tmpl.Para);
+                if (d == null || prov <= 0) { EndMode(); return; }
+                string why = Warfare.Paradrop(d, prov);
+                if (why != null) { Toast(why, 2); return; }
+                EndMode(); Sfx.Play("plane"); Toast("Paraşütçüler indi!", 1); Selection.Clear(); return;
+            }
             var g = modeGroup;
             if (g == null || !Game.groups.Contains(g)) { EndMode(); return; }
             string msg = prov > 0 ? Command.SetFront(g, prov) : null;
@@ -168,6 +177,10 @@ namespace IronDawn
             int n = Mathf.Max(1, mem.Count);
             string order = string.IsNullOrEmpty(a.front) ? "Emir yok" : Game.C(a.front).name + " cephesi  ·  " + (a.attack ? "TAARRUZ" : "SAVUNMA") + (a.target > 0 ? "  →  " + Game.provs[a.target].name : "");
             Line(order, 82, 27, Theme.Accent);
+            var gen = Generals.Get(a.general);
+            var gb = UIKit.Btn(infoBody, gen != null ? "★ " + gen.name : "Komutan Ata", Theme.Btn, () => { CloseInfo(); UIManager.I.manage.Open(ManageScreen.TabGenerals); }, 20);
+            UIKit.Place((RectTransform)gb.transform, 1, 1, 1, 1, 0, 0, 250, 66);
+            if (a.target > 0) Line("Plan hazırlığı: %" + Mathf.RoundToInt(a.plan * 25f) + " saldırı bonusu", 458, 20, Theme.Good);
             Line(mem.Count + " tümen  (" + inf + " piyade, " + arm + " zırhlı)   ·   savaşta " + fight + (dry > 0 ? "   ·   ikmalsiz " + dry : ""), 124, 22, dry > 0 ? Theme.Bad : Theme.Text);
             Line("Güç", 170, 18, Theme.TextDim, -220, 380); Meter(200, -220, 380, str / n, Theme.Good);
             Line("Organizasyon", 170, 18, Theme.TextDim, 220, 380); Meter(200, 220, 380, org / n, new Color(0.4f, 0.6f, 0.95f));
@@ -335,6 +348,12 @@ namespace IronDawn
             fx.Add(U.TerrainName(p.terrain) + " (saldırı x" + Sim.AttackTerrain(p.terrain).ToString("0.00") + ", savunma x" + Sim.DefenceTerrain(p.terrain).ToString("0.00") + ")");
             fx.Add("cephe genişliği " + width);
             var mods = new List<string>();
+            var owners = new List<string>(); foreach (var d in bAtt) if (!owners.Contains(d.owner)) owners.Add(d.owner);
+            var downers = new List<string>(); foreach (var d in bDef) if (!downers.Contains(d.owner)) downers.Add(d.owner);
+            float airA, airD, sup; Warfare.AirModifiers(owners, downers, battleProv, out airA, out airD, out sup);
+            if (airA > 1.01f) mods.Add("saldıran hava desteği +%" + Mathf.RoundToInt((airA - 1f) * 100f));
+            if (airD > 1.01f) mods.Add("savunan hava desteği +%" + Mathf.RoundToInt((airD - 1f) * 100f));
+            if (p.fort > 0) mods.Add("kale seviye " + p.fort);
             if (bAtt.Exists(d => !d.seaMove && Rivers.Crosses(Game.provs[d.prov], p))) mods.Add("nehir geçişi: saldırı -%25");
             int wx = Sim.Weather(p); if (wx == 1) mods.Add("kış: saldırı -%20"); else if (wx == 2) mods.Add("çamur: saldırı -%15");
             if (bAtt.Exists(d => !d.supplied)) mods.Add("saldıran ikmalsiz");
@@ -382,6 +401,13 @@ namespace IronDawn
             bMode = Cmd(p, "Savun", 2, 1, () => { ToggleAttack(Command.GroupOf(Selection.units)); RefreshPanels(); });
             bArrow = Cmd(p, "Ok Çiz", 0, 0, () => { var g = EnsureGroup(); if (g != null) StartMode(Mode.DrawArrow, g); });
             bArmy = Cmd(p, "Ordular", 1, 0, ToggleArmies);
+            bSpecial = Cmd(p, "Tasarla", 2, 0, () =>
+            {
+                var air = Selection.units.FindAll(d => d.type == UnitType.Air);
+                if (air.Count > 0) { int m = (air[0].mission + 1) % 5; foreach (var d in air) d.mission = m; Toast("Hava görevi: " + Warfare.MissionNames[m], 1); RefreshPanels(); }
+                else if (Selection.units.Exists(d => d.tmpl != null && d.tmpl.Para)) StartMode(Mode.Paradrop, null);
+                else UIManager.I.manage.Open(ManageScreen.TabDesign);
+            });
         }
 
         Button Cmd(Transform p, string text, int col, int row, Action act)
@@ -395,6 +421,8 @@ namespace IronDawn
         {
             var g = Command.GroupOf(Selection.units);
             UIKit.SetText(bGroup, g != null && Command.Members(g).Count == Selection.units.Count ? "Grubu Dağıt" : "Grup Yap");
+            var wing = Selection.units.Find(d => d.type == UnitType.Air);
+            UIKit.SetText(bSpecial, wing != null ? "Görev: " + Warfare.MissionNames[wing.mission] : Selection.units.Exists(d => d.tmpl != null && d.tmpl.Para) ? "Paraşütle İndir" : "Tümen Tasarla");
             UIKit.SetText(bMode, g != null && g.attack ? "Taarruz ▲" : "Savun ■");
         }
     }

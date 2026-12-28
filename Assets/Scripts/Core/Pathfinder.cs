@@ -43,6 +43,7 @@ namespace IronDawn
             if (p.owner == tag || p.controller == tag) return true;
             if (Game.Allied(tag, p.owner) || Game.Allied(tag, p.controller)) return true;
             if (air) return false;
+            var me = Game.C(tag); if (me != null && (me.access.Contains(p.owner) || me.access.Contains(p.controller))) return true;
             return Game.AtWar(tag, p.owner) || Game.AtWar(tag, p.controller);
         }
 

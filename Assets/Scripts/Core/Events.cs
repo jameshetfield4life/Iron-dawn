@@ -33,6 +33,49 @@ namespace IronDawn
                 .Opt("Hayırlı olsun!", E.War(0.05f), E.PP(40)));
             Add(new GameEvent { id = "fall_france", title = "Fransa'nın Çöküşü", desc = "Fransa teslim oldu. Avrupa'nın dengesi sarsıldı." }
                 .Opt("Yeni bir çağ.", E.War(0.03f)));
+            AddMore();
+        }
+
+        static void AddMore()
+        {
+            Add(new GameEvent { id = "winter_war", title = "Kuzeyde Kış Savaşı", desc = "Kızıl Ordu Finlandiya sınırını geçti. Fin kayak birlikleri kar altındaki ormanlarda direniyor." }
+                .Opt("Gelişmeleri izliyoruz.", E.PP(20)));
+            Add(new GameEvent { id = "barbarossa", title = "Doğu Cephesi Açıldı", desc = "Alman orduları binlerce kilometrelik cephede Sovyet topraklarına girdi. Savaşın en büyük çarpışması başladı." }
+                .Opt("Silah üretimini hızlandır.", E.Mod("mil_output", 0.04f))
+                .Opt("Halkı sakinleştir.", E.Stab(0.05f)));
+            Add(new GameEvent { id = "pacific", title = "Pasifik Alevler İçinde", desc = "Japonya ile Amerika Birleşik Devletleri artık savaşta. Okyanus, uçak gemilerinin sahnesi." }
+                .Opt("Deniz gücüne önem ver.", E.Mod("nav_attack", 0.05f))
+                .Opt("Kara ordusuna odaklan.", E.Mod("army_org", 0.03f)));
+            Add(new GameEvent { id = "uboat", title = "Konvoylar Tehlikede", desc = "Denizaltılar ticaret yollarını tehdit ediyor. İthalatın güvenliği donanma hakimiyetine bağlı." }
+                .Opt("Refakat gemileri yap.", E.Mod("nav_attack", 0.05f))
+                .Opt("Karne uygulamasına geç.", E.Stab(-0.02f), E.Mod("mil_output", 0.04f)));
+            Add(new GameEvent { id = "ev_strike", title = "Fabrikalarda Grev", desc = "Ağır çalışma koşulları yüzünden silah fabrikalarında işçiler iş bıraktı." }
+                .Opt("Ücretleri artır.", E.PP(-30), E.Stab(0.04f))
+                .Opt("Grevi yasakla.", E.Stab(-0.04f), E.Mod("mil_output", 0.02f)));
+            Add(new GameEvent { id = "ev_harvest", title = "Bereketli Hasat", desc = "Bu yılın hasadı beklentilerin çok üzerinde." }
+                .Opt("Halka dağıt.", E.Stab(0.05f))
+                .Opt("Stokla ve ihraç et.", E.PP(60)));
+            Add(new GameEvent { id = "ev_spy", title = "Casus Yakalandı", desc = "Karşı istihbarat, yabancı bir casus ağını ortaya çıkardı." }
+                .Opt("Açık yargılama yap.", E.War(0.05f))
+                .Opt("Gizlice geri kullan.", E.PP(45)));
+            Add(new GameEvent { id = "ev_volunteer", title = "Gönüllü Akını", desc = "Gençler askerlik şubelerinin önünde kuyruk oluşturuyor." }
+                .Opt("Hepsini silah altına al.", E.Mp(60))
+                .Opt("Uzmanları fabrikalara ayır.", E.Mp(20), E.Mod("construction_speed", 0.03f)));
+            Add(new GameEvent { id = "ev_inventor", title = "Genç Mühendisin Tasarımı", desc = "Genç bir mühendis ordunun dikkatini çeken bir tasarım sundu." }
+                .Opt("Projeyi destekle.", E.PP(-25), E.Mod("research_speed", 0.04f))
+                .Opt("Teşekkür et ve geç.", E.PP(10)));
+            Add(new GameEvent { id = "ev_winterkit", title = "Kış Hazırlığı", desc = "Ordu komutanları kış teçhizatı için ek kaynak istiyor." }
+                .Opt("Kaynak ayır.", E.PP(-30), E.Mod("army_defense", 0.02f))
+                .Opt("Mevcutla idare edin.", E.War(-0.02f)));
+        }
+
+        static bool War2(string a, string b) { return Game.AtWar(a, b); }
+
+        static void News(Country p, string id, bool when, string headline)
+        {
+            if (!when || !Game.firedEvents.Add(id)) return;
+            Game.AddNews(headline, true);
+            if (all.ContainsKey(id)) Fire(id, p);
         }
 
         static void Add(GameEvent e) { all[e.id] = e; }
@@ -56,6 +99,23 @@ namespace IronDawn
             Init();
             var p = Game.Player; if (p == null || !p.alive) return;
             if (Game.historical && Game.date >= new DateTime(1939, 9, 1) && Game.firedEvents.Add("ww2_start")) Fire("ww2_start", p);
+            var fin = Game.C("FIN"); var jap = Game.C("JAP"); var fra = Game.C("FRA");
+            News(p, "winter_war", War2("SOV", "FIN"), "Sovyetler Finlandiya'ya saldırdı.");
+            News(p, "barbarossa", War2("GER", "SOV"), "Almanya ile Sovyetler savaşta.");
+            News(p, "pacific", War2("JAP", "USA"), "Pasifik'te savaş başladı.");
+            News(p, "uboat", p.AtWarAny && Warfare.SeaControl(p) < 0.4f, "Ticaret gemileri batırılıyor.");
+            News(p, "n_tension40", Game.tension >= 40f, "Dünya gerginliği tırmanıyor.");
+            News(p, "n_tension75", Game.tension >= 75f, "Dünya topyekûn savaşın eşiğinde.");
+            News(p, "n_norway", War2("GER", "NOR"), "Norveç fiyortlarında çarpışmalar başladı.");
+            News(p, "n_benelux", War2("GER", "HOL") || War2("GER", "BEL"), "Alçak Ülkeler'de cephe açıldı.");
+            News(p, "n_balkan", War2("GER", "YUG") || War2("GER", "GRE") || War2("ITA", "GRE"), "Balkanlar ateş altında.");
+            News(p, "n_africa", War2("ITA", "ENG"), "Kuzey Afrika çölünde tanklar karşı karşıya.");
+            // ara sira ic politika olayi
+            if (Game.date.Day == 15 && Game.date.Month % 3 == 0)
+            {
+                string[] ids = { "ev_strike", "ev_harvest", "ev_spy", "ev_volunteer", "ev_inventor", "ev_winterkit" };
+                Fire(ids[Game.rng.Next(ids.Length)], p);
+            }
         }
     }
 

@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace IronDawn
 {
-    public enum MapMode { Political, Terrain, Alliance }
+    public enum MapMode { Political, Terrain, Alliance, Supply, Forts }
 
     public class MapRenderer : MonoBehaviour
     {
@@ -12,9 +12,10 @@ namespace IronDawn
         Texture2D idTex, palTex;
         Material mat;
         Color32[] pal = new Color32[1024 * 4];
-        bool dirty;
+        bool dirty; float nextPal;
         GameObject cityGo;
         int sel;
+        float snowNow;
 
         void Awake() { I = this; }
 
@@ -42,6 +43,7 @@ namespace IronDawn
             mat.SetTexture("_Noise", NoiseTex());
             BuildChunks(W, H);
             BuildRivers();
+            var lbl = new GameObject("CountryNames").AddComponent<CountryLabels>(); lbl.transform.SetParent(transform, false); lbl.Init();
 
             RebuildCities();
             RefreshAll();
@@ -54,7 +56,7 @@ namespace IronDawn
         void BuildRivers()
         {
             var rm = new Material(Shader.Find("IronDawn/River")); rm.SetTexture("_Noise", NoiseTex());
-            float[] width = { 0.34f, 0.24f, 0.16f };
+            float[] width = { 0.17f, 0.11f, 0.07f };
             for (int cls = 0; cls < 3; cls++)
             {
                 riverGo[cls] = new GameObject("Rivers" + cls); riverGo[cls].transform.SetParent(transform, false);
@@ -104,6 +106,68 @@ namespace IronDawn
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = m;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
+            }
+            RebuildDecor();
+        }
+
+        GameObject decorGo;
+
+        // koyler, agaclar, yollar ve demiryollari
+        public void RebuildDecor()
+        {
+            if (decorGo != null) Destroy(decorGo);
+            decorGo = new GameObject("Decor"); decorGo.transform.SetParent(transform, false);
+            var m = new Material(Shader.Find("IronDawn/Unit")); m.SetColor("_Tint", Color.white);
+            foreach (var mesh in ModelFactory.Decor(Quality.Level)) Child(decorGo.transform, mesh, m);
+            if (Quality.Level > 0) BuildRoads(decorGo.transform);
+        }
+
+        static void Child(Transform parent, Mesh mesh, Material m)
+        {
+            var go = new GameObject("chunk"); go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = m;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
+        }
+
+        void BuildRoads(Transform parent)
+        {
+            var mat = new Material(Shader.Find("IronDawn/Road"));
+            var chunks = new Dictionary<int, Ribbon.Builder>();
+            var road = new Color(0.66f, 0.57f, 0.40f, 0.75f);
+            var rail = new Color(0.17f, 0.15f, 0.14f, 0.85f);
+            var rnd = new System.Random(23);
+            for (int i = 1; i < Game.provs.Length; i++)
+            {
+                var a = Game.provs[i];
+                if (a.IsSea) continue;
+                foreach (int j in a.nb)
+                {
+                    if (j <= i || j >= Game.provs.Length) continue;
+                    var b = Game.provs[j];
+                    if (b.IsSea || Mathf.Abs(a.pos.x - b.pos.x) > 40f) continue;
+                    bool big = (a.vp >= 5 && b.vp >= 1) || (b.vp >= 5 && a.vp >= 1) || (a.infra >= 3 && b.infra >= 3);
+                    if (!big && a.vp <= 0 && b.vp <= 0 && (a.infra < 2 || b.infra < 2)) continue;
+                    var d = b.pos - a.pos;
+                    var mid = (a.pos + b.pos) * 0.5f + new Vector3(-d.z, 0f, d.x) * ((float)rnd.NextDouble() * 0.24f - 0.12f);
+                    var pts = Ribbon.Smooth(new List<Vector3> { a.pos, mid, b.pos }, 8);
+                    bool wet = false;
+                    for (int k = 0; k < pts.Count; k++)
+                    {
+                        var v = pts[k];
+                        if (!MapData.IsLand(MapData.ProvinceAtWorld(v))) { wet = true; break; }
+                        v.y = MapData.SurfaceY(v) + 0.025f; pts[k] = v;
+                    }
+                    if (wet) continue;
+                    int key = (a.cx / 500) * 100 + a.cy / 500;
+                    Ribbon.Builder bl; if (!chunks.TryGetValue(key, out bl)) { bl = new Ribbon.Builder(); chunks[key] = bl; }
+                    bl.Strip(pts, big ? 0.06f : 0.035f, big ? rail : road);
+                }
+            }
+            foreach (var bl in chunks.Values)
+            {
+                var m = new Mesh { name = "Roads" }; bl.Apply(m);
+                Child(parent, m, mat);
             }
         }
 
@@ -255,11 +319,24 @@ namespace IronDawn
             {
                 case MapMode.Terrain: fill = TerrainColor(p.terrain); fill.a = 0f; break;
                 case MapMode.Alliance: fill = AllianceColor(owner); break;
+                case MapMode.Supply:
+                {
+                    var me = Game.Player;
+                    bool mine = me != null && (Game.Allied(me.tag, p.controller) || me.atWar.Contains(p.controller));
+                    int depth = mine ? Sim.SupplyDepth(p.id) : -1;
+                    fill = depth < 0 || depth >= 999 ? (mine ? U.Hex("#8a3a32") : U.Hex("#5b6066")) : Color.Lerp(U.Hex("#3fb45a"), U.Hex("#d8a533"), depth / 7f);
+                    break;
+                }
+                case MapMode.Forts: fill = p.fort > 0 ? Color.Lerp(U.Hex("#8796a8"), U.Hex("#2d4f8f"), p.fort / 5f) : p.airbase + p.port > 0 ? U.Hex("#b9a86a") : U.Hex("#70767c"); break;
                 default: fill = owner != null ? owner.color : Color.gray; break;
             }
             pal[id] = fill;
             int idx = owner != null ? Game.countries.IndexOf(owner) + 1 : 0;
-            pal[1024 + id] = new Color32((byte)idx, 0, 0, 255);
+            var ctl = Game.C(p.controller);
+            var me2 = Game.Player;
+            int side = 0;
+            if (me2 != null && ctl != null) side = ctl == me2 || Game.Allied(me2.tag, ctl.tag) ? 1 : me2.atWar.Contains(ctl.tag) ? 2 : 0;
+            pal[1024 + id] = new Color32((byte)idx, (byte)(side * 100), 0, 255);
             if (p.controller != p.owner)
             {
                 var cc = Game.C(p.controller);
@@ -277,12 +354,22 @@ namespace IronDawn
             {
                 // uzakta harita duzlesir (2D), sehir modelleri gizlenir
                 if (cityGo != null) cityGo.SetActive(MapCamera.I.dist < 45f);
+                if (decorGo != null) decorGo.SetActive(MapCamera.I.dist < (Quality.Level == 2 ? 40f : 30f));
                 float d = MapCamera.I.dist;
                 if (riverGo[0] != null) { riverGo[0].SetActive(d < 230f); riverGo[1].SetActive(d < 130f); riverGo[2].SetActive(d < 60f); }
                 Shader.SetGlobalFloat("_Flat", Mathf.InverseLerp(28f, 55f, d));
                 if (mat != null) mat.SetFloat("_Flat", Mathf.InverseLerp(28f, 55f, MapCamera.I.dist));
             }
+            if (mode == MapMode.Supply || mode == MapMode.Forts) { if (Time.unscaledTime > nextPal) { nextPal = Time.unscaledTime + 1.5f; dirty = true; } }
             if (dirty) RefreshAll();
+            if (mat != null && Game.inGame)
+            {
+                int m = Game.date.Month;
+                float snow = m == 1 ? 1f : m == 12 || m == 2 ? 0.8f : m == 3 || m == 11 ? 0.3f : 0f;
+                snowNow = Mathf.Lerp(snowNow, snow, Time.deltaTime * 0.7f);
+                mat.SetFloat("_Snow", snowNow);
+                mat.SetFloat("_Clouds", Quality.Level > 0 ? 1f : 0f);
+            }
         }
 
         public void SetSelected(int id) { sel = id; if (mat != null) mat.SetFloat("_Sel", id); }

@@ -18,7 +18,7 @@ namespace IronDawn
             {"mil_output","Askeri fabrika verimi"},{"construction_speed","İnşaat hızı"},{"army_attack","Ordu saldırı gücü"},
             {"army_defense","Ordu savunma gücü"},{"army_org","Ordu morali"},{"army_speed","Ordu hareket hızı"},
             {"pp_gain","Günlük siyasi güç"},{"manpower_gain","İnsan gücü artışı"},{"focus_speed","Odak hızı"},
-            {"stab_gain","Aylık istikrar artışı"},{"ws_gain","Aylık savaş desteği artışı"}
+            {"research_speed","Araştırma hızı"},{"arm_attack","Zırhlı saldırı"},{"air_attack","Hava gücü"},{"nav_attack","Deniz gücü"},{"stab_gain","Aylık istikrar artışı"},{"ws_gain","Aylık savaş desteği artışı"}
         };
 
         public static Eff PP(float n) { return new Eff(U.Sign(n, "0") + " Siyasi Güç", c => c.pp += n); }
@@ -39,6 +39,24 @@ namespace IronDawn
 
         public static Eff Civ(int n) { return new Eff("+" + n + " Sivil Fabrika", c => AddFactories(c, false, n)); }
         public static Eff Mil(int n) { return new Eff("+" + n + " Askeri Fabrika", c => AddFactories(c, true, n)); }
+
+        // kind: 2 kale, 3 altyapi, 4 hava ussu, 5 liman; en onemli n eyalete birer seviye
+        public static Eff Works(int kind, int n)
+        {
+            return new Eff(n + " eyalette +1 " + Construction.Names[kind], c =>
+            {
+                var own = Game.OwnedBy(c.tag);
+                own.RemoveAll(p => p.controller != c.tag || (kind == 5 && !p.coastal) || (kind == 2 ? p.fort : kind == 3 ? p.infra : kind == 4 ? p.airbase : p.port) >= 5);
+                Func<Province, float> score = p =>
+                {
+                    float v = p.vp + p.ind;
+                    if (kind == 2) foreach (int m in p.nb) { var q = Game.provs[m]; if (!q.IsSea && q.owner != c.tag && !Game.Allied(c.tag, q.owner)) { v += 100f; break; } }
+                    return v;
+                };
+                own.Sort((a, b) => score(b).CompareTo(score(a)));
+                for (int i = 0; i < n && i < own.Count; i++) { var p = own[i]; if (kind == 2) p.fort++; else if (kind == 3) p.infra++; else if (kind == 4) p.airbase++; else p.port++; }
+            });
+        }
 
         public static Eff Divs(UnitType t, int n)
         {
@@ -171,6 +189,7 @@ namespace IronDawn
             trees["FRA"] = FocusTreeFRA.Build();
             trees["ITA"] = FocusTreeITA.Build();
             trees["POL"] = FocusTreePOL.Build();
+            foreach (var t in trees.Values) FocusExtra.Extend(t);
         }
 
         public static FocusTree Tree(string id) { Init(); FocusTree t; return trees.TryGetValue(id, out t) ? t : trees["GEN"]; }

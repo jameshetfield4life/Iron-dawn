@@ -17,15 +17,14 @@ namespace IronDawn
         Button focusBarBtn; Text focusBarText; Image focusFill; Image focusBarBg;
         // il paneli
         RectTransform provPanel; Text provTitle, provInfo, provCities; RawImage provFlag; RectTransform provActions;
-        Button bCiv, bMil; Button[] bDeploy = new Button[4]; Button bDiplo;
+        Button bCiv, bMil, bWorks; RectTransform worksRow; bool worksOpen; Button[] bWork = new Button[4]; Button[] bDeploy = new Button[4]; Button bDiplo;
         // birlik paneli
         RectTransform unitPanel; RectTransform unitList; Text unitTitle;
         // toast
         RectTransform toastRoot; List<KeyValuePair<RectTransform, float>> toasts = new List<KeyValuePair<RectTransform, float>>();
         // bayraklar & etiketler
         RectTransform flagRoot, labelRoot;
-        List<FlagWidget> flags = new List<FlagWidget>(); List<Text> labels = new List<Text>(); List<RawImage> labelFlags = new List<RawImage>();
-        Dictionary<string, Vector3> centroids = new Dictionary<string, Vector3>(); int centroidDay = -1;
+        List<FlagWidget> flags = new List<FlagWidget>(); List<Text> labels = new List<Text>();
         float nextRefresh;
         GameObject sideAlert;
 
@@ -49,7 +48,7 @@ namespace IronDawn
             var line = UIKit.Panel(bg.transform, Theme.Accent, false, "Line"); var lrt = line.rectTransform; lrt.anchorMin = Vector2.zero; lrt.anchorMax = new Vector2(1, 0); lrt.pivot = new Vector2(0.5f, 0); lrt.anchoredPosition = Vector2.zero; lrt.sizeDelta = new Vector2(0, 3);
             safe = UIKit.R(canvas.transform, "Safe"); UIKit.ApplySafeArea(safe);
             hudRoot = safe.gameObject;
-            BuildTopBar(); BuildFocusBar(); BuildBottomMenu(); BuildSpeed(); BuildProvincePanel(); BuildUnitPanel(); BuildWarUI();
+            BuildTopBar(); BuildFocusBar(); BuildBottomMenu(); BuildSpeed(); BuildProvincePanel(); BuildUnitPanel(); BuildWarUI(); BuildAlerts();
             toastRoot = UIKit.R(safe, "Toasts"); UIKit.Place(toastRoot, 1, 1, 1, 1, -10, -92, 390, 300);
             Game.OnNotify += Toast;
             Selection.Changed += RefreshPanels;
@@ -60,7 +59,7 @@ namespace IronDawn
         public void SetVisible(bool v)
         {
             topBg.SetActive(v); hudRoot.SetActive(v); flagRoot.gameObject.SetActive(v); labelRoot.gameObject.SetActive(v);
-            if (v) { ResetWarUI(); RefreshTop(); RefreshPanels(); }
+            if (v) { ResetWarUI(); ResetAlerts(); RefreshTop(); RefreshPanels(); }
         }
 
         // ------------------ ust cubuk ------------------
@@ -123,24 +122,25 @@ namespace IronDawn
         void BuildBottomMenu()
         {
             var p = UIKit.Panel(safe, Theme.Bg, true, "BottomMenu");
-            UIKit.Place(p.rectTransform, 0, 0, 0, 0, 10, 10, 764, 112);
-            string[] icons = { "focus", "prod", "diplo", "decision", "div", "map", "menu" };
-            string[] names = { "Odak", "Üretim", "Diplomasi", "Kararlar", "Ordular", "Siyasi", "Menü" };
+            UIKit.Place(p.rectTransform, 0, 0, 0, 0, 10, 10, 872, 112);
+            string[] icons = { "focus", "prod", "diplo", "decision", "div", "pp", "map", "menu" };
+            string[] names = { "Odak", "Üretim", "Diplomasi", "Kararlar", "Ordular", "Yönetim", "Siyasi", "Menü" };
             Button mapBtn = null;
             Action[] acts = {
                 () => UIManager.I.focus.Show(), () => UIManager.I.production.Show(), () => UIManager.I.diplomacy.Show(),
                 () => UIManager.I.decisions.Show(),
                 () => ToggleArmies(),
+                () => UIManager.I.manage.Open(ManageScreen.TabResearch),
                 () => {
-                    var m = (MapMode)(((int)MapRenderer.I.mode + 1) % 3); MapRenderer.I.SetMode(m);
-                    UIKit.SetText(mapBtn, m == MapMode.Political ? "Siyasi" : (m == MapMode.Terrain ? "Arazi" : "İttifak"));
+                    var m = (MapMode)(((int)MapRenderer.I.mode + 1) % 5); MapRenderer.I.SetMode(m);
+                    UIKit.SetText(mapBtn, m == MapMode.Political ? "Siyasi" : m == MapMode.Terrain ? "Arazi" : m == MapMode.Alliance ? "İttifak" : m == MapMode.Supply ? "İkmal" : "Tahkimat");
                 },
                 () => UIManager.I.pause.Show() };
             for (int i = 0; i < names.Length; i++)
             {
                 var b = UIKit.IconBtn(p.transform, icons[i], names[i], Theme.Btn, acts[i], 50, 19);
                 UIKit.Place((RectTransform)b.transform, 0, 0.5f, 0, 0.5f, 8 + i * 108, 0, 102, 96);
-                if (i == 5) mapBtn = b;
+                if (i == 6) mapBtn = b;
                 if (i == 0)
                 {
                     var al = UIKit.Panel(b.transform, Theme.Bad, true, "Alert"); UIKit.Place(al.rectTransform, 1, 1, 0.5f, 0.5f, -12, -12, 24, 24); al.raycastTarget = false;
@@ -179,6 +179,11 @@ namespace IronDawn
             bCiv = UIKit.Btn(provActions, "+ Sivil Fabrika", Theme.Btn, () => Build(false), 21);
             bMil = UIKit.Btn(provActions, "+ Askeri Fabrika", Theme.Btn, () => Build(true), 21);
             for (int i = 0; i < 4; i++) { int t = i; bDeploy[i] = UIKit.Btn(provActions, "Konuşlandır", Theme.BtnAccent, () => Deploy((UnitType)t), 21); }
+            bWorks = UIKit.Btn(provActions, "Yapılar", Theme.Btn, () => { worksOpen = !worksOpen; RefreshPanels(); }, 21);
+            var wr = UIKit.Panel(safe, Theme.Panel, true, "Works"); worksRow = wr.rectTransform; UIKit.Place(worksRow, 0.5f, 0, 0.5f, 0, 0, 374, 1000, 92);
+            var whl = wr.gameObject.AddComponent<HorizontalLayoutGroup>(); whl.spacing = 8; whl.padding = new RectOffset(10, 10, 8, 8); whl.childControlWidth = true; whl.childControlHeight = true; whl.childForceExpandWidth = true; whl.childForceExpandHeight = true;
+            for (int i = 0; i < 4; i++) { int kind = i + 2; bWork[i] = UIKit.Btn(wr.transform, "", Theme.Btn, () => { string err; if (!Sim.StartWorks(Game.Player, Selection.province, kind, out err)) Toast(err, 2); else Toast("İnşaat başlatıldı.", 1); RefreshPanels(); }, 20); }
+            wr.gameObject.SetActive(false);
             bDiplo = UIKit.Btn(provActions, "Diplomasi", Theme.Btn, () => { var pr = Game.provs[Selection.province]; UIManager.I.diplomacy.ShowFor(pr.owner); }, 23);
             provPanel.gameObject.SetActive(false);
         }
@@ -216,7 +221,7 @@ namespace IronDawn
         {
             if (!Game.inGame || !hudRoot.activeSelf) return;
             if (Time.unscaledTime > nextRefresh) { nextRefresh = Time.unscaledTime + 0.25f; RefreshTop(); }
-            UpdateWarUI();
+            UpdateWarUI(); AlertsTick();
             // toast omru
             for (int i = toasts.Count - 1; i >= 0; i--)
             {
@@ -261,6 +266,7 @@ namespace IronDawn
                 {
                     var row = UIKit.Panel(unitList, Theme.PanelLight, true, "Row"); UIKit.Item(row.rectTransform, 68);
                     var n = UIKit.Label(row.transform, d.name, 20, Theme.Text, TextAnchor.UpperLeft, FontStyle.Bold); UIKit.Place(n.rectTransform, 0, 1, 0, 1, 12, -6, 300, 28);
+                    if (d.tmpl != null) n.text = d.name + (d.xp >= 30f ? " ★" : "") + (d.xp >= 70f ? "★" : "");
                     string st = !d.supplied ? "İKMALSİZ" : d.fighting ? "SAVAŞTA" : (d.path.Count > 0 ? "Yolda" : "Bekliyor");
                     var s = UIKit.Label(row.transform, st, 17, d.fighting || !d.supplied ? Theme.Bad : Theme.TextDim, TextAnchor.UpperRight); UIKit.Place(s.rectTransform, 1, 1, 1, 1, -12, -8, 120, 26);
                     Image f1, f2;
@@ -272,6 +278,7 @@ namespace IronDawn
             int pid = Selection.province;
             bool show = pid > 0 && !hasUnits;
             provPanel.gameObject.SetActive(show);
+            worksRow.gameObject.SetActive(false);
             if (!show) return;
             var p = Game.provs[pid];
             if (p.IsSea)
@@ -280,7 +287,7 @@ namespace IronDawn
                 provTitle.text = p.name;
                 provInfo.text = "Deniz bölgesi   |   Birlik sayısı: " + CountAt(pid) + "\nFiloları kıyı eyaletinden konuşlandır. Kara birlikleri denizden nakliye gemisiyle geçebilir.";
                 provCities.text = "";
-                bCiv.gameObject.SetActive(false); bMil.gameObject.SetActive(false); bDiplo.gameObject.SetActive(false);
+                bCiv.gameObject.SetActive(false); bMil.gameObject.SetActive(false); bWorks.gameObject.SetActive(false); bDiplo.gameObject.SetActive(false);
                 for (int i = 0; i < 4; i++) bDeploy[i].gameObject.SetActive(false);
                 return;
             }
@@ -290,11 +297,14 @@ namespace IronDawn
             var ctl = Game.C(p.controller);
             string occ = p.controller != p.owner && ctl != null ? "   |   İşgal: " + ctl.name : "";
             int wx = Sim.Weather(p); if (wx > 0) occ += "   |   " + (wx == 1 ? "Kış" : "Çamur");
-            provInfo.text = "Arazi: " + U.TerrainName(p.terrain) + "   |   Zafer Puanı: " + p.vp + "   |   Fabrika (S/A): " + p.civ + "/" + p.mil + occ + "\nBirlik sayısı: " + CountAt(pid) + "   |   Yüzölçümü: " + U.Num(p.area) + " km²";
+            provInfo.text = "Arazi: " + U.TerrainName(p.terrain) + "   |   Zafer Puanı: " + p.vp + "   |   Fabrika (S/A): " + p.civ + "/" + p.mil + (p.fort > 0 ? "   |   Kale " + p.fort : "") + (p.damage > 0.05f ? "   |   Hasar " + U.Pct(p.damage) : "") + occ + "\nBirlik sayısı: " + CountAt(pid) + "   |   Yüzölçümü: " + U.Num(p.area) + " km²";
             var sb = new System.Text.StringBuilder(); foreach (var c in p.cities) { if (sb.Length > 0) sb.Append(", "); sb.Append(c.name); }
             provCities.text = sb.Length > 0 ? "Şehirler: " + sb : "";
             bool own = p.owner == me.tag && p.controller == me.tag;
-            bCiv.gameObject.SetActive(own); bMil.gameObject.SetActive(own);
+            bCiv.gameObject.SetActive(own); bMil.gameObject.SetActive(own); bWorks.gameObject.SetActive(own);
+            worksRow.gameObject.SetActive(own && worksOpen);
+            int[] lv = { p.fort, p.infra, p.airbase, p.port };
+            for (int i = 0; i < 4; i++) { UIKit.SetText(bWork[i], "+ " + char.ToUpper(Construction.Names[i + 2][0]) + Construction.Names[i + 2].Substring(1) + "  (" + lv[i] + "/5)"); bWork[i].interactable = lv[i] < 5 && (i != 3 || p.coastal); }
             for (int i = 0; i < 4; i++)
             {
                 bool can = own && me.pool[i] > 0 && (i != (int)UnitType.Navy || Sim.SeaNext(pid) != 0);
@@ -332,7 +342,7 @@ namespace IronDawn
 
         // model gosterilecek temsilci birlikler: kimlik -> ayaklarinin dunya konumu
         public readonly Dictionary<int, Vector3> models = new Dictionary<int, Vector3>();
-        class Bubble { public RectTransform rt; public Image bg; public Text txt; public int prov; }
+        class Bubble { public RectTransform rt; public RawImage ring; public Text txt; public int prov; }
         List<Bubble> bubbles = new List<Bubble>(); int bubbleCount;
         const float ModelH = 86f, ModelDist = 75f;
 
@@ -435,21 +445,29 @@ namespace IronDawn
                 var b = GetBubble(bubbleCount++);
                 b.prov = d.fightTarget;
                 b.rt.anchoredPosition = new Vector2(sp.x / sf, sp.y / sf);
-                b.bg.color = !ours ? new Color(0.35f, 0.35f, 0.38f) : (chance >= 0.5f) == weAttack ? new Color(0.2f, 0.55f, 0.25f) : new Color(0.7f, 0.2f, 0.18f);
-                b.txt.text = "⚔ " + Mathf.RoundToInt((weAttack || !ours ? chance : 1f - chance) * 100f);
+                b.ring.color = !ours ? new Color(0.55f, 0.56f, 0.6f) : (chance >= 0.5f) == weAttack ? new Color(0.28f, 0.75f, 0.32f) : new Color(0.9f, 0.24f, 0.2f);
+                float pulse = 1f + Mathf.Sin(Time.unscaledTime * 4f + b.prov) * 0.04f;
+                b.rt.localScale = Vector3.one * pulse;
+                b.txt.text = "" + Mathf.RoundToInt((weAttack || !ours ? chance : 1f - chance) * 100f);
                 if (bubbleCount >= 30) break;
             }
             for (int i = bubbleCount; i < bubbles.Count; i++) bubbles[i].rt.gameObject.SetActive(false);
         }
 
+        // HoI4 tarzi yuvarlak savas simgesi: capraz tufekler, renkli halka, kazanma yuzdesi
         Bubble GetBubble(int i)
         {
             while (bubbles.Count <= i)
             {
-                var bg = UIKit.Panel(flagRoot, Color.black, true, "Battle"); bg.raycastTarget = false;
-                var rt = bg.rectTransform; rt.anchorMin = rt.anchorMax = Vector2.zero; rt.sizeDelta = new Vector2(78, 46); rt.pivot = new Vector2(0.5f, 0.5f);
-                var t = UIKit.Label(bg.transform, "", 21, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold); UIKit.Stretch(t.rectTransform);
-                bubbles.Add(new Bubble { rt = rt, bg = bg, txt = t });
+                var core = UIKit.Icon(flagRoot, "b_core", Color.white);
+                var rt = core.rectTransform; rt.anchorMin = rt.anchorMax = Vector2.zero; rt.sizeDelta = new Vector2(68, 68); rt.pivot = new Vector2(0.5f, 0.5f);
+                var ring = UIKit.Icon(core.transform, "b_ring", Color.white); UIKit.Stretch(ring.rectTransform, 1, 1, 1, 1);
+                var cross = UIKit.Icon(core.transform, "b_cross", Color.white); UIKit.Place(cross.rectTransform, 0.5f, 0.5f, 0.5f, 0.5f, 0, 7, 46, 46);
+                var plate = UIKit.Panel(core.transform, new Color(0.06f, 0.06f, 0.07f, 0.96f), true, "Pct"); plate.raycastTarget = false;
+                UIKit.Place(plate.rectTransform, 0.5f, 0, 0.5f, 0.5f, 0, 6, 44, 24);
+                var t = UIKit.Label(plate.transform, "", 19, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold); UIKit.Stretch(t.rectTransform);
+                t.horizontalOverflow = HorizontalWrapMode.Overflow; t.verticalOverflow = VerticalWrapMode.Overflow;
+                bubbles.Add(new Bubble { rt = rt, ring = ring, txt = t });
             }
             bubbles[i].rt.gameObject.SetActive(true); bubbles[i].rt.SetAsLastSibling();
             return bubbles[i];
@@ -493,7 +511,7 @@ namespace IronDawn
             for (int i = 0; i < bubbleCount && i < bubbles.Count; i++)
             {
                 Vector2 c = bubbles[i].rt.anchoredPosition;
-                if (Mathf.Abs(p.x - c.x) < 48f && Mathf.Abs(p.y - c.y) < 34f) { Sfx.Play("click", 0.7f); OpenBattle(bubbles[i].prov); return true; }
+                if (Mathf.Abs(p.x - c.x) < 42f && Mathf.Abs(p.y - c.y) < 44f) { Sfx.Play("click", 0.7f); OpenBattle(bubbles[i].prov); return true; }
             }
             FlagWidget best = null; float bd = float.MaxValue;
             foreach (var w in shown)
@@ -522,30 +540,9 @@ namespace IronDawn
 
         void UpdateLabels(Camera cam, float sf)
         {
-            int day = (int)(Game.date - new DateTime(1939, 1, 1)).TotalDays;
-            if (day != centroidDay) { centroidDay = day; RecalcCentroids(); }
             float dist = MapCamera.I.dist;
             int used = 0;
-            int usedF = 0;
-            if (dist > 34f)
-            {
-                foreach (var kv in centroids)
-                {
-                    var c = Game.C(kv.Key); if (c == null || !c.alive) continue;
-                    if (dist > 120f && !c.major) continue;
-                    Vector3 sp = cam.WorldToScreenPoint(kv.Value);
-                    if (sp.z < 0 || sp.x < -100 || sp.y < -100 || sp.x > Screen.width + 100 || sp.y > Screen.height + 100) continue;
-                    var t = GetLabel(used++); t.text = c.name.ToUpper(); t.fontSize = Mathf.RoundToInt(Mathf.Lerp(34, 22, Mathf.InverseLerp(34, 140, dist)));
-                    t.color = new Color(1, 1, 1, 0.92f);
-                    t.rectTransform.anchoredPosition = new Vector2(sp.x / sf, sp.y / sf);
-                    if (dist > 150f && c.major) // yakinda sayaclarla karismasin
-                    {
-                        var fl = GetLabelFlag(usedF++); UIKit.SetFlag(fl, c.tag);
-                        ((RectTransform)fl.transform.parent).anchoredPosition = new Vector2(sp.x / sf, sp.y / sf + 34);
-                    }
-                }
-            }
-            else
+            if (dist <= 30f)
             {
                 for (int i = 1; i < Game.provs.Length; i++)
                 {
@@ -560,18 +557,6 @@ namespace IronDawn
                 }
             }
             for (int i = used; i < labels.Count; i++) labels[i].gameObject.SetActive(false);
-            for (int i = usedF; i < labelFlags.Count; i++) labelFlags[i].transform.parent.gameObject.SetActive(false);
-        }
-
-        RawImage GetLabelFlag(int i)
-        {
-            while (labelFlags.Count <= i)
-            {
-                var f = UIKit.Flag(labelRoot, null, 48, 32);
-                UIKit.PlaceFlag(f, 0, 0, 0.5f, 0.5f, 0, 0, 48, 32);
-                labelFlags.Add(f);
-            }
-            labelFlags[i].transform.parent.gameObject.SetActive(true); return labelFlags[i];
         }
 
         Text GetLabel(int i)
@@ -585,30 +570,21 @@ namespace IronDawn
             labels[i].gameObject.SetActive(true); return labels[i];
         }
 
-        void RecalcCentroids()
-        {
-            centroids.Clear();
-            var sum = new Dictionary<string, Vector3>(); var cnt = new Dictionary<string, float>(); var best = new Dictionary<string, Province>();
-            for (int i = 1; i < Game.provs.Length; i++)
-            {
-                var p = Game.provs[i];
-                if (p.IsSea || string.IsNullOrEmpty(p.owner)) continue;
-                Vector3 s; float n; sum.TryGetValue(p.owner, out s); cnt.TryGetValue(p.owner, out n);
-                float w = Mathf.Sqrt(p.area);
-                sum[p.owner] = s + p.pos * w; cnt[p.owner] = n + w;
-            }
-            foreach (var kv in sum) { var c = kv.Value / cnt[kv.Key]; c.y = 0.5f; centroids[kv.Key] = c; }
-        }
-
         public void ShowGameOver(string title, string text)
         {
             Sfx.Play(title.StartsWith("ZAFER") ? "victory" : "war");
             var dim = UIKit.Panel(canvas.transform, Theme.Dim, false, "GameOver"); UIKit.Stretch(dim.rectTransform);
             var p = UIKit.Panel(dim.transform, Theme.Panel, true); UIKit.Place(p.rectTransform, 0.5f, 0.5f, 0.5f, 0.5f, 0, 0, 900, 400);
-            var t = UIKit.Label(p.transform, title, 54, Theme.Bad, TextAnchor.MiddleCenter, FontStyle.Bold); UIKit.Place(t.rectTransform, 0.5f, 1, 0.5f, 1, 0, -30, 860, 80);
+            var t = UIKit.Label(p.transform, title, 54, title == "ZAFER" ? Theme.Good : Theme.Bad, TextAnchor.MiddleCenter, FontStyle.Bold); UIKit.Place(t.rectTransform, 0.5f, 1, 0.5f, 1, 0, -30, 860, 80);
             var d = UIKit.Label(p.transform, text, 30, Theme.Text, TextAnchor.MiddleCenter); UIKit.Place(d.rectTransform, 0.5f, 0.5f, 0.5f, 0.5f, 0, 10, 820, 140);
             var b = UIKit.Btn(p.transform, "Ana Menü", Theme.BtnAccent, () => { Destroy(dim.gameObject); GameManager.I.ToMainMenu(); }, 32);
             UIKit.Place((RectTransform)b.transform, 0.5f, 0, 0.5f, 0, 0, 30, 360, 80);
+            if (title == "ZAFER")
+            {
+                UIKit.Place((RectTransform)b.transform, 0.5f, 0, 0.5f, 0, -200, 30, 360, 80);
+                var go = UIKit.Btn(p.transform, "Oynamaya Devam", Theme.Btn, () => Destroy(dim.gameObject), 32);
+                UIKit.Place((RectTransform)go.transform, 0.5f, 0, 0.5f, 0, 200, 30, 360, 80);
+            }
         }
     }
 }

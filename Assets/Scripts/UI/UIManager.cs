@@ -18,6 +18,7 @@ namespace IronDawn
         public DecisionsScreen decisions;
         public PeaceScreen peace;
         public EventPopup eventPopup;
+        public ManageScreen manage;
         public Canvas canvas;
 
         void Awake() { I = this; }
@@ -35,13 +36,14 @@ namespace IronDawn
             decisions = new DecisionsScreen(canvas.transform);
             peace = new PeaceScreen(canvas.transform);
             pause = new PauseScreen(canvas.transform);
+            manage = new ManageScreen(canvas.transform);
             eventPopup = new EventPopup(canvas.transform);
-            foreach (var s in new ScreenBase[] { main, select, focus, production, diplomacy, decisions, peace, pause, eventPopup }) s.root.SetActive(false);
+            foreach (var s in new ScreenBase[] { main, select, focus, production, diplomacy, decisions, peace, pause, manage, eventPopup }) s.root.SetActive(false);
         }
 
         public void HideAll()
         {
-            foreach (var s in new ScreenBase[] { main, select, focus, production, diplomacy, decisions, peace, pause }) s.root.SetActive(false);
+            foreach (var s in new ScreenBase[] { main, select, focus, production, diplomacy, decisions, peace, pause, manage }) s.root.SetActive(false);
         }
 
         // ortak modal cerceve
@@ -86,11 +88,11 @@ namespace IronDawn
                 UIKit.PlaceFlag(f, 0.5f, 1, 0.5f, 1, (i - 3.5f) * 86f, -198, 76, 52);
             }
             var b1 = UIKit.Btn(col.transform, "YENİ OYUN", Theme.BtnAccent, () => { Hide(); UIManager.I.select.Show(); }, 42); UIKit.Place((RectTransform)b1.transform, 0.5f, 1, 0.5f, 1, 0, -278, 620, 124);
-            bCont = UIKit.Btn(col.transform, "DEVAM ET", Theme.Btn, () => { if (SaveSystem.HasSave()) { Hide(); GameManager.I.LoadAndStart(); } }, 40); UIKit.Place((RectTransform)bCont.transform, 0.5f, 1, 0.5f, 1, 0, -418, 620, 124);
+            bCont = UIKit.Btn(col.transform, "DEVAM ET", Theme.Btn, () => { if (SaveSystem.HasSave()) { Hide(); GameManager.I.LoadAndStart(SaveSystem.Newest()); } }, 40); UIKit.Place((RectTransform)bCont.transform, 0.5f, 1, 0.5f, 1, 0, -418, 620, 124);
             bSfx = UIKit.IconBtn(col.transform, "sound", "Ses: Açık", Theme.Btn, () => { Sfx.ToggleSound(); if (DevTools.SoundTap()) Sfx.ToggleSound(); Refresh(); }, 46); UIKit.Place((RectTransform)bSfx.transform, 0.5f, 1, 0.5f, 1, -158, -558, 304, 112);
             bMus = UIKit.IconBtn(col.transform, "music", "Müzik: Açık", Theme.Btn, () => { Sfx.ToggleMusic(); Refresh(); }, 46); UIKit.Place((RectTransform)bMus.transform, 0.5f, 1, 0.5f, 1, 158, -558, 304, 112);
             var b3 = UIKit.Btn(col.transform, "Çıkış", Theme.BtnDanger, () => Application.Quit(), 30); UIKit.Place((RectTransform)b3.transform, 0.5f, 1, 0.5f, 1, 0, -686, 620, 80);
-            var v = UIKit.Label(col.transform, "v0.4.0  ·  Tüm dünya  ·  8 özel odak ağacı", 19, Theme.TextDim, TextAnchor.MiddleCenter); UIKit.Place(v.rectTransform, 0.5f, 0, 0.5f, 0, 0, 14, 740, 30);
+            var v = UIKit.Label(col.transform, "v0.5.0  ·  Tüm dünya  ·  8 özel odak ağacı", 19, Theme.TextDim, TextAnchor.MiddleCenter); UIKit.Place(v.rectTransform, 0.5f, 0, 0.5f, 0, 0, 14, 740, 30);
         }
 
         public override void Refresh()
@@ -151,7 +153,7 @@ namespace IronDawn
             bAlt.GetComponent<Image>().color = historical ? Theme.Btn : Theme.BtnAccent;
             var cd = CountryDefs.Get(chosen);
             UIKit.SetFlag(flag, cd.tag); title.text = cd.name;
-            string tree = cd.tree != "GEN" ? "Ülkeye özel Odak Ağacı (" + FocusTrees.Tree(cd.tree).list.Count + " odak)" : "Genel Odak Ağacı (12 odak)";
+            string tree = cd.tree != "GEN" ? "Ülkeye özel Odak Ağacı (" + FocusTrees.Tree(cd.tree).list.Count + " odak)" : "Genel Odak Ağacı (" + FocusTrees.Tree("GEN").list.Count + " odak)";
             detail.text = "Lider: " + cd.leader + "\nİdeoloji: " + U.IdeoName(cd.ideology) + "\nFabrika: " + cd.civ + " sivil, " + cd.mil + " askeri" +
                 "\nOrdu: " + cd.inf + " piyade, " + cd.arm + " zırhlı, " + cd.air + " hava, " + cd.nav + " filo\nİnsan gücü: " + U.Num(cd.manpower * 1000f) +
                 "\n" + tree + "\n\n" + (historical ? Blurb(cd.tag) : "Tarihsel olaylar kapalı. Her oyunda dünya farklı şekillenir: darbeler, yeni ittifaklar ve öngörülemez yapay zeka.");
@@ -181,8 +183,8 @@ namespace IronDawn
         public PauseScreen(Transform parent)
         {
             GameObject go; var body = UIManager.Modal(parent, "Menü", 760, 780, () => Hide(), out go); root = go;
-            string[] names = { "Devam Et", "Oyunu Kaydet", "Kayıtlı Oyunu Yükle", "Ana Menü" };
-            Action[] acts = { () => Hide(), () => { SaveSystem.Save(); HUD.I.Toast("Oyun kaydedildi.", 1); Hide(); }, () => { if (SaveSystem.HasSave()) { Hide(); GameManager.I.LoadAndStart(); } else HUD.I.Toast("Kayıt bulunamadı.", 2); }, () => { Hide(); GameManager.I.ToMainMenu(); } };
+            string[] names = { "Devam Et", "Kaydet / Yükle", "Ayarlar", "Ana Menü" };
+            Action[] acts = { () => Hide(), () => { Hide(); UIManager.I.manage.Open(ManageScreen.TabSave); }, () => { Hide(); UIManager.I.manage.Open(ManageScreen.TabSettings); }, () => { Hide(); GameManager.I.ToMainMenu(); } };
             for (int i = 0; i < 4; i++)
             {
                 var b = UIKit.Btn(body, names[i], i == 3 ? Theme.BtnDanger : (i == 0 ? Theme.BtnAccent : Theme.Btn), acts[i], 32);

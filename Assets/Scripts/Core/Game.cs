@@ -23,6 +23,15 @@ namespace IronDawn
         public static Dictionary<string, int> unitCounter = new Dictionary<string, int>();
         public static HashSet<string> firedEvents = new HashSet<string>();
         public static HashSet<string> doneScripts = new HashSet<string>();
+        public static Dictionary<string, float> generalXp = new Dictionary<string, float>();
+        public static float tension;
+        public static int statBattlesWon, statBattlesLost, statProvTaken;
+        public static float statEnemyLosses;
+        public static List<string> news = new List<string>();
+        public static event Action<int> OnStrike;                 // bombardiman / top atisi
+        public static void RaiseStrike(int p) { if (OnStrike != null) OnStrike(p); }
+        public static event Action<string> OnHeadline;           // gazete karti gosterilecek buyuk haberler
+        public static void AddNews(string s, bool big = false) { news.Insert(0, U.DateStr(date) + " — " + s); if (news.Count > 60) news.RemoveAt(news.Count - 1); if (big && OnHeadline != null) OnHeadline(s); }
 
         public static event Action<string, int> OnNotify;       // mesaj, seviye (0 bilgi, 1 iyi, 2 kotu)
         public static event Action OnDay;
@@ -87,6 +96,7 @@ namespace IronDawn
         public static void NewGame(string player, bool isHistorical = true)
         {
             MapData.Load();
+            generalXp.Clear(); tension = 12f; news.Clear(); statBattlesWon = statBattlesLost = statProvTaken = 0; statEnemyLosses = 0f;
             date = new DateTime(1939, 1, 1);
             playerTag = player;
             historical = isHistorical;
@@ -149,8 +159,31 @@ namespace IronDawn
                 SpawnStart(c, def);
             }
             if (!historical) Alternate.Setup();
+            StartForts();
             Sim.RecalcFactories();
             inGame = true;
+        }
+
+        // tarihi tahkimatlar ve altyapi
+        static void StartForts()
+        {
+            for (int i = 1; i < provs.Length; i++)
+            {
+                var p = provs[i];
+                if (p.IsSea) continue;
+                p.infra = Mathf.Clamp(1 + (int)(p.ind / 2f), 0, 5);
+                foreach (int n in p.nb)
+                {
+                    var q = provs[n];
+                    if (p.owner == "FRA" && q.owner == "GER") p.fort = 4;
+                    else if (p.owner == "GER" && q.owner == "FRA") p.fort = Mathf.Max(p.fort, 3);
+                    else if (p.owner == "SOV" && (q.owner == "POL" || q.owner == "FIN")) p.fort = Mathf.Max(p.fort, 1);
+                    else if (p.owner == "FIN" && q.owner == "SOV") p.fort = Mathf.Max(p.fort, 2);
+                    else if (p.owner == "TUR" && (q.owner == "BUL" || q.owner == "GRE")) p.fort = Mathf.Max(p.fort, 1);
+                }
+                if (p.vp >= 10) p.airbase = 1;
+                if (p.coastal && p.vp >= 5) p.port = 1;
+            }
         }
 
         static void MakeFaction(string id, string name, string leader, params string[] others)

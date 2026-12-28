@@ -191,7 +191,7 @@ namespace IronDawn
     public class DiplomacyScreen : ScreenBase
     {
         RectTransform list; string chosen; RectTransform right; Text info, msg;
-        Button bWar, bAlly, bGuar, bPeace, bLeave;
+        Button bWar, bAlly, bGuar, bPeace, bLeave; Button[] bExtra = new Button[5];
         public DiplomacyScreen(Transform parent)
         {
             GameObject go; var body = UIManager.Modal(parent, "Diplomasi", 0, 0, () => Hide(), out go, true); root = go;
@@ -199,13 +199,22 @@ namespace IronDawn
             var srt = (RectTransform)sr.transform; srt.anchorMin = Vector2.zero; srt.anchorMax = new Vector2(0.36f, 1); srt.offsetMin = srt.offsetMax = Vector2.zero;
             var p = UIKit.Panel(body, Theme.PanelLight, true, "Right"); right = p.rectTransform; right.anchorMin = new Vector2(0.38f, 0); right.anchorMax = Vector2.one; right.offsetMin = right.offsetMax = Vector2.zero;
             dipFlag = UIKit.Flag(right, null, 168, 112); UIKit.PlaceFlag(dipFlag, 1, 1, 1, 1, -20, -20, 168, 112);
-            info = UIKit.Label(right, "", 26, Theme.Text, TextAnchor.UpperLeft); UIKit.Stretch(info.rectTransform, 24, 340, 200, 20);
-            msg = UIKit.Label(right, "", 23, Theme.Accent, TextAnchor.LowerLeft); UIKit.Stretch(msg.rectTransform, 24, 312, 24, 320); msg.verticalOverflow = VerticalWrapMode.Overflow;
+            info = UIKit.Label(right, "", 26, Theme.Text, TextAnchor.UpperLeft); UIKit.Stretch(info.rectTransform, 24, 440, 200, 20); info.resizeTextForBestFit = true; info.resizeTextMinSize = 15; info.resizeTextMaxSize = 26;
+            msg = UIKit.Label(right, "", 23, Theme.Accent, TextAnchor.LowerLeft); UIKit.Place(msg.rectTransform, 0.5f, 0, 0.5f, 0, 0, 398, 700, 40); msg.verticalOverflow = VerticalWrapMode.Overflow;
             bWar = Cell("Savaş İlan Et", Theme.BtnDanger, 0, 0, 2);
             bAlly = Cell("İttifak Teklif Et", Theme.Btn, 1, 1, 2);
             bGuar = Cell("Bağımsızlık Garantisi", Theme.Btn, 2, 0, 1);
             bPeace = Cell("Barış Müzakeresi", Theme.BtnAccent, 3, 1, 1);
             bLeave = Cell("İttifaktan Ayrıl", Theme.Btn, 4, 0, 0);
+            string[] ex = { "İlişki Geliştir", "Saldırmazlık Paktı", "Teçhizat Yardımı", "Askerî Geçiş", "Kukla Yap" };
+            for (int i = 0; i < ex.Length; i++)
+            {
+                int k = i;
+                var b = UIKit.Btn(right, ex[i], Theme.Btn, () => Act(5 + k), 19);
+                var rt = (RectTransform)b.transform; rt.anchorMin = new Vector2(i * 0.2f, 0); rt.anchorMax = new Vector2(i * 0.2f + 0.2f, 0); rt.pivot = new Vector2(0.5f, 0);
+                rt.offsetMin = new Vector2(6, 316); rt.offsetMax = new Vector2(-6, 396);
+                bExtra[i] = b;
+            }
         }
 
         RawImage dipFlag;
@@ -232,6 +241,13 @@ namespace IronDawn
                 case 2: me.guarantees.Add(t.tag); m = t.name + " bağımsızlığını garanti ediyorsunuz."; break;
                 case 3: if (me.atWar.Contains(t.tag)) { Hide(); UIManager.I.peace.ShowFor(t.tag); return; } break;
                 case 4: Sim.LeaveFaction(me); m = "İttifaktan ayrıldınız."; break;
+                case 5: m = Diplomacy2.Improve(me, t) ?? "İlişkiler gelişti."; break;
+                case 6:
+                    if (me.pacts.Contains(t.tag)) { me.pacts.Remove(t.tag); t.pacts.Remove(me.tag); t.AddOpinion(me.tag, -20); m = "Pakt feshedildi."; }
+                    else m = Diplomacy2.Pact(me, t) ?? "Saldırmazlık paktı imzalandı."; break;
+                case 7: m = Diplomacy2.Aid(me, t) ?? "Teçhizat gönderildi."; if (m == "Teçhizat gönderildi.") t.AddOpinion(me.tag, 12); break;
+                case 8: m = Diplomacy2.Access(me, t) ?? "Askerî geçiş hakkı alındı."; break;
+                case 9: m = Diplomacy2.Puppet(me, t) ?? t.name + " artık kukla devletiniz."; break;
             }
             msg.text = m ?? ""; Refresh(); HUD.I.RefreshTop();
         }
@@ -259,10 +275,12 @@ namespace IronDawn
             bool war = me.atWar.Contains(t.tag), ally = Game.Allied(me.tag, t.tag);
             bWar.interactable = !war && !ally; bAlly.interactable = !war && !ally; bGuar.interactable = !war && !me.guarantees.Contains(t.tag); bPeace.interactable = war;
             bLeave.gameObject.SetActive(me.faction != null);
+            for (int i = 0; i < 5; i++) { bExtra[i].gameObject.SetActive(has); bExtra[i].interactable = !war; }
+            UIKit.SetText(bExtra[1], me.pacts.Contains(t.tag) ? "Paktı Feshet" : "Saldırmazlık Paktı");
             string fac = t.faction != null ? Game.factions[t.faction].name : "Yok";
             info.text = t.name + "\nLider: " + t.leader + "\nİdeoloji: " + U.IdeoName(t.ideology) + "\nİttifak: " + fac +
                 "\nGüç: " + Game.Power(t).ToString("0") + " (sizin: " + Game.Power(me).ToString("0") + ")   ·   Tümen: " + Game.DivisionCount(t.tag) +
-                "\nFabrika (S/A): " + t.civ + "/" + t.mil + "\nDurum: " + (war ? "SAVAŞTA" : (ally ? "Müttefik" : "Barış"));
+                "\nİlişki: " + t.Opinion(me.tag) + (me.pacts.Contains(t.tag) ? "  ·  Saldırmazlık paktı" : "") + (t.overlord != null ? "  ·  Kukla" : "") + "\nFabrika (S/A): " + t.civ + "/" + t.mil + "\nDurum: " + (war ? "SAVAŞTA" : (ally ? "Müttefik" : "Barış"));
         }
     }
 

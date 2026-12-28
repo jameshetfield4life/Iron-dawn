@@ -61,7 +61,7 @@ namespace IronDawn
 
         void OnDied(Country c)
         {
-            if (c.tag == Game.playerTag) { speed = 0; ui.hud.ShowGameOver("YENİLGİ", c.name + " teslim oldu.\nTarih başka bir yöne akıyor..."); }
+            if (c.tag == Game.playerTag) { speed = 0; ui.hud.ShowGameOver("YENİLGİ", c.name + " teslim oldu.\nTarih başka bir yöne akıyor...\n\nKazanılan muharebe: " + Game.statBattlesWon + "  ·  kayıp: " + U.Num(c.losses * 1000f)); }
         }
 
         // ---------- oyun baslat ----------
@@ -73,9 +73,9 @@ namespace IronDawn
             HUD.I.Toast("Oyun duraklatıldı. Hazır olunca hız tuşuna bas.", 0);
         }
 
-        public void LoadAndStart()
+        public void LoadAndStart(int slot = 0)
         {
-            if (!SaveSystem.Load()) { HUD.I.Toast("Kayıt yüklenemedi.", 2); ui.main.Show(); return; }
+            if (!SaveSystem.Load(slot)) { HUD.I.Toast("Kayıt yüklenemedi.", 2); ui.main.Show(); return; }
             AfterLoad();
         }
 
@@ -138,6 +138,14 @@ namespace IronDawn
         }
 
         bool autosave;
+        void CheckVictory()
+        {
+            var me = Game.Player;
+            if (me == null || !me.alive || me.Has("victory")) return;
+            foreach (var c in Game.countries) if (c.alive && c.major && c != me && !Game.Allied(me.tag, c.tag)) return;
+            me.flags.Add("victory"); speed = 0;
+            ui.hud.ShowGameOver("ZAFER", "Rakip büyük güç kalmadı. " + me.name + " yeni dünya düzenini kuruyor.\n\nKazanılan muharebe: " + Game.statBattlesWon + "  ·  ele geçirilen eyalet: " + Game.statProvTaken + "  ·  kayıp: " + U.Num(me.losses * 1000f));
+        }
         // uygulama arka plana atilinca otomatik kayit
         void OnApplicationPause(bool paused) { if (paused && Game.inGame && !Game.gameOver) SaveSystem.Save(); }
 
@@ -149,6 +157,7 @@ namespace IronDawn
             float iv = Interval[speed]; int n = 0;
             while (acc >= iv && n < 4) { acc -= iv; Sim.Tick(); n++; if (Game.date.Day == 1) autosave = true; }
             if (autosave && !Game.gameOver) { autosave = false; SaveSystem.Save(); }
+            if (n > 0) CheckVictory();
             if (acc > iv * 4) acc = 0;
         }
     }

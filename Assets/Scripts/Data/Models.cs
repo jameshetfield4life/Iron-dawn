@@ -23,6 +23,8 @@ namespace IronDawn
         public int[] sea = new int[0];
         public Vector3 pos;
         public int civ, mil;
+        public int fort, infra, airbase, port;
+        public float damage;           // bombardiman hasari 0..1
         public List<CityInfo> cities = new List<CityInfo>();
         public bool Occupied { get { return controller != owner; } }
         public bool IsSea { get { return terrain == Terrain.Sea; } }
@@ -43,8 +45,12 @@ namespace IronDawn
     {
         public int prov;
         public bool military;
+        public int kind;               // 0 sivil/askeri, 2 kale, 3 altyapi, 4 hava ussu, 5 liman
         public float progress;
         public const float Cost = 1000f;
+        public static readonly string[] Names = { "sivil fabrika", "askeri fabrika", "kale", "altyapı", "hava üssü", "liman" };
+        public int Kind { get { return kind >= 2 ? kind : (military ? 1 : 0); } }
+        public float Needed { get { return kind == 2 ? 600f : kind >= 3 ? 450f : Cost; } }
     }
 
     public class Faction
@@ -73,10 +79,15 @@ namespace IronDawn
         public bool selected;
         public bool supplied = true;
 
-        public float MaxOrg { get { return type == UnitType.Infantry ? 60f : (type == UnitType.Armor ? 45f : (type == UnitType.Navy ? 70f : 50f)); } }
-        public float Atk { get { return type == UnitType.Infantry ? 11f : (type == UnitType.Armor ? 28f : (type == UnitType.Navy ? 26f : 16f)); } }
-        public float Def { get { return type == UnitType.Infantry ? 17f : (type == UnitType.Armor ? 13f : (type == UnitType.Navy ? 24f : 7f)); } }
-        public float SpeedPx { get { return type == UnitType.Infantry ? 11f : (type == UnitType.Armor ? 22f : (type == UnitType.Navy ? 55f : 70f)); } }
+        public Template tmpl;          // kara tumeni sablonu
+        public int mission;            // hava gorevi
+        public int paraCooldown;
+        public float xp;               // tecrube 0..100
+
+        public float MaxOrg { get { return tmpl != null ? tmpl.Org : type == UnitType.Infantry ? 60f : (type == UnitType.Armor ? 45f : (type == UnitType.Navy ? 70f : 50f)); } }
+        public float Atk { get { return tmpl != null ? tmpl.Atk : type == UnitType.Infantry ? 11f : (type == UnitType.Armor ? 28f : (type == UnitType.Navy ? 26f : 16f)); } }
+        public float Def { get { return tmpl != null ? tmpl.Def : type == UnitType.Infantry ? 17f : (type == UnitType.Armor ? 13f : (type == UnitType.Navy ? 24f : 7f)); } }
+        public float SpeedPx { get { return tmpl != null ? tmpl.Speed : type == UnitType.Infantry ? 11f : (type == UnitType.Armor ? 22f : (type == UnitType.Navy ? 55f : 70f)); } }
     }
 
     public class Country
@@ -112,6 +123,22 @@ namespace IronDawn
         public List<ProductionLine> lines = new List<ProductionLine>();
         public int[] pool = new int[4];
         public List<Construction> build = new List<Construction>();
+
+        public List<Template> templates = Template.Defaults();
+        public List<string> techs = new List<string>();
+        public List<string> researching = new List<string>();
+        public List<float> researchProg = new List<float>();
+        public int conscription, economy = 0;
+        public List<string> advisors = new List<string>();
+        public bool import = true;
+        public int importCost;
+        public float resEff = 1f;
+        public HashSet<string> pacts = new HashSet<string>();
+        public HashSet<string> access = new HashSet<string>();
+        public Dictionary<string, int> opinion = new Dictionary<string, int>();
+        public string overlord;
+        public int Opinion(string tag) { int v; return opinion.TryGetValue(tag, out v) ? v : 0; }
+        public void AddOpinion(string tag, int v) { opinion[tag] = Mathf.Clamp(Opinion(tag) + v, -100, 100); }
 
         public bool Has(string flag) { return flags.Contains(flag); }
         public float Mod(string key) { float v; return mods.TryGetValue(key, out v) ? v : 0f; }

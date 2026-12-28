@@ -27,13 +27,11 @@ Shader "IronDawn/River"
             {
                 // uv.x: nehir boyunca mesafe, uv.y: -1..1 kiyidan kiyiya
                 float t = _Time.y;
-                float n = tex2D(_Noise, float2(i.uv.x * 0.45 - t * 0.22, i.uv.y * 0.12 + 0.3)).b;
-                float n2 = tex2D(_Noise, float2(i.uv.x * 0.9 - t * 0.5, i.uv.y * 0.2)).b;
+                float n = tex2D(_Noise, float2(i.uv.x * 0.22 - t * 0.055, i.uv.y * 0.1 + 0.3)).b;
                 float edge = abs(i.uv.y);
-                float3 col = lerp(float3(0.24, 0.50, 0.70), float3(0.12, 0.33, 0.55), saturate(1.0 - edge * 1.4));
-                float streak = smoothstep(0.56, 0.72, n * 0.6 + n2 * 0.4) * saturate(1.0 - edge);
-                col = lerp(col, float3(0.72, 0.88, 0.98), streak * 0.8);
-                return fixed4(col, saturate((1.0 - edge) * 3.0) * 0.95);
+                float3 col = float3(0.20, 0.40, 0.58);
+                col += (n - 0.5) * 0.12 * saturate(1.0 - edge);
+                return fixed4(col, saturate((1.0 - edge) * 2.2) * 0.9);
             }
             ENDCG
         }
